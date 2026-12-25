@@ -20,11 +20,7 @@ When it is open, the app looks for a newer version here and downloads it in the 
 - `source/app`: the app (Python) and its window (`ui`: HTML, CSS, JavaScript)
 - `source/build`: the scripts that made the library, the app and the installer
 
-Not in here: the library with the models and pictures (it comes with the release), the pictures taken from the game that the build scripts read, the key that signs updates, and the scripts that test the app in a running game. If you make your own version, use your own key and web address in `source/app/update.py`.
-
-To build the app you need Python with PyInstaller and Pillow, and `texconv.exe` from Microsoft's DirectXTex in a folder `Image Converter` next to the app's folder:
-
-    python source/build/build.py <folder for working files>
+Not in here: the library with the models and pictures (it comes with the release), the pictures taken from the game that the build scripts read, the key that signs updates, and the scripts that test the app in a running game.
 
 ## Licence
 
