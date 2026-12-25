@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Create A Horse</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>try { for (const k in window.CAH_SET || {}) localStorage['cah.' + k] = window.CAH_SET[k]; } catch {} try { if (localStorage['cah.dark'] === 'true') document.documentElement.dataset.theme = 'dark'; } catch {}</script>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="place.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="brushA" clipPathUnits="objectBoundingBox"><path d="M.012.16 .05.1 .03.04 .2.07 .42.01 .61.06 .83.0 .972.05 .955.14 1 .2 .985.45 .999.62 .975.8 .99.93 .85.95 .7 1 .48.945 .26.99 .09.95 .02.985 .03.84 0 .72 .018.5 .002.33z"/></clipPath>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 5C6.500 5 2.700 9.200 1.500 12c1.200 2.800 5 7 10.500 7s9.300-4.200 10.500-7C21.300 9.200 17.500 5 12 5zm0 11.500a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9zm0-2.200a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600z"/></symbol>
+  <symbol id="i-off" viewBox="0 0 24 24"><path d="M3.300 2 2 3.300l3.700 3.700A12.700 12.700 0 0 0 1.500 12c1.200 2.800 5 7 10.500 7 1.700 0 3.200-.4 4.500-1l4.200 4.200 1.300-1.300zM12 16.500A4.500 4.500 0 0 1 8 10l1.800 1.700a2.300 2.300 0 0 0 2.500 2.500l1.700 1.700c-.6.400-1.300.6-2 .6zM12 5c-1 0-2 .1-2.900.4l2.200 2.200a4.500 4.500 0 0 1 5.100 5.100l3 3a12 12 0 0 0 3.100-3.700C21.300 9.200 17.500 5 12 5z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 3 10.500 9 16v-3.500c5 0 8 1.500 10.500 5-.8-5-3.800-9-10.500-9z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></symbol>
+  <linearGradient id="logoG" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="#fff"/><stop offset=".6" stop-color="#f9d3e6"/><stop offset="1" stop-color="#ea578e"/></linearGradient>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 1.500 3.200 7 7.600.9-5.600 5.200 1.500 7.500L12 18.400l-6.700 3.700 1.500-7.500L1.200 9.400l7.600-.9z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.600"/><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.500 14.300A8.800 8.800 0 0 1 9.700 3.500a8.800 8.800 0 1 0 10.800 10.800z"/></symbol>
+  <symbol id="i-shoe" viewBox="0 0 48 48"><path d="M24 3C12 3 5 12 5 23c0 8 3 14 6 19l-3 2v2h11v-4c-4-5-6-11-6-18 0-8 5-13 11-13s11 5 11 13c0 7-2 13-6 18v4h11v-2l-3-2c3-5 6-11 6-19C43 12 36 3 24 3zM9.500 21h2v4h-2zm1.500 9 2-.5 1 3.500-2 .6zm3-18 1.500 1.500-2 3-1.700-1zm9-6h2v3h-2zm11 6 1.700 2.500-1.700 1-2-3zm2.500 9h2v4h-2zm-.5 8.500 2 .5-1 4-2-.6z"/></symbol>
+</defs></svg>
+<header>
+  <div class="brand"><svg><use href="#i-shoe"/></svg><span>Place <i>A</i> Horse</span><svg class="star"><use href="#i-star"/></svg></div>
+  <nav>
+    <button id="back" title="Back to painting this horse"><svg><use href="#i-undo"/></svg>Back to painting</button>
+    <span class="sep"></span>
+    <button id="gameBtn" title="Which game the horses go into">Choose your game</button>
+    <button id="placedBtn" title="Your placed horses and all others for sale in this game" hidden>Manage horses</button>
+  </nav>
+  <div class="cta"><button id="theme" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode"><i><svg class="sun"><use href="#i-sun"/></svg><svg class="moon"><use href="#i-moon"/></svg></i></button><button id="import" class="pill pale" title="A horse zip, .horse, PNG, JPG, WEBP or OBJ (you can also drop files anywhere)">Import</button><button id="add" class="pill" title="Puts this horse into your game">Add to game</button></div>
+</header>
+<main>
+  <div id="paneBar" class="seg"><button data-pane="left" aria-pressed="true">Models</button><button data-pane="right" aria-pressed="false">Sale</button></div>
+  <aside id="left">
+    <div class="find one"><input id="q" type="search" placeholder="Search models" aria-label="Search models" spellcheck="false"></div>
+    <div id="list" tabindex="-1"></div>
+  </aside>
+  <section id="stage">
+    <canvas id="view" tabindex="0" aria-label="Horse"></canvas>
+    <div id="title"></div>
+    <div id="forms" class="seg" hidden><button data-form="0" aria-pressed="true">Normal form</button><button data-form="1" aria-pressed="false">Magic form</button></div>
+    <div id="styles"></div>
+    <div id="views"><div class="seg" id="cams"><button data-cam="side">Left</button><button data-cam="side2">Right</button><button data-cam="front">Front</button><button data-cam="back">Back</button><button data-cam="face">Face</button></div></div>
+    <div id="busy" hidden><span></span><b>Loading…</b></div>
+  </section>
+  <aside id="right">
+    <div class="card" id="cTex"><h3>Textures</h3><div id="slots"></div>
+      <div class="row2"><button class="pill pale" id="up" title="PNG, JPG, WEBP, OBJ, .horse or zip">Upload</button><button class="pill pale" id="mineBtn" title="Horses you saved">My horses</button><button class="pill pale" id="preBtn" title="The horses of this model">Presets</button></div></div>
+    <div class="card" id="cMagic"><label class="check"><input type="checkbox" id="magic"> <b>Magic horse</b></label><p class="hint" id="magicT">Changes into a second form in the game.</p><p class="hint" id="magicY">Works in 2017 and newer.</p></div>
+    <div class="card" id="cBreed"><h3>Breed</h3><div class="seg two" id="breedKind"><button data-b="have" aria-pressed="true">In the game</button><button data-b="new" aria-pressed="false">New breed</button></div>
+      <div id="bHave"><input id="bq" type="search" placeholder="Search breeds" aria-label="Search breeds" spellcheck="false"><div id="bList" role="listbox" aria-label="Breeds"></div></div>
+      <div id="bNew" hidden><label class="f">Name<input class="txt" id="nName" maxlength="60" spellcheck="false"></label><label class="f">Description<textarea class="txt" id="nDesc" rows="4" maxlength="1200" spellcheck="false"></textarea></label><div class="two2"><label class="check" id="lPony"><input type="checkbox" id="nPony"> Pony</label><label class="check" id="lCold"><input type="checkbox" id="nCold"> Cold tolerant</label></div></div></div>
+    <div class="card" id="cPrice"><h3>Price</h3><label class="f line"><input class="txt" id="price" type="number" min="0" max="999999" step="1" aria-label="Price in Star Coins"><span>Star Coins</span></label><div id="priceTips" class="tips2"></div></div>
+    <div class="card" id="cStats"><h3>Buying window</h3><div class="grid2"><label class="f">Player level needed<input class="txt" id="sNeeds" type="number" min="0" max="25" value="1"></label><label class="f">Horse level<input class="txt" id="sLevel" type="number" min="1" max="15" value="1"></label></div>
+      <div id="stats"></div><label class="f" id="lFac">Reputation needed with<select id="sFac"></select></label><label class="f" id="lRep" hidden>How much<input class="txt" id="sRep" type="number" min="0" max="100000" value="0"></label></div>
+    <div class="card" id="cGear"><h3>Tack</h3><p class="hint" id="gearT">What the horse wears when you buy it.</p><div id="gear"></div></div>
+    <div class="card" id="cRel"><h3>For sale</h3><label class="check"><input type="radio" name="rel" value="all" checked> In every release</label><label class="check"><input type="radio" name="rel" value="one"> Only in release <input class="txt num" id="rel" type="number" aria-label="Release number"></label><p class="hint" id="relT"></p></div>
+    <p class="hint foot" id="saleT"></p>
+  </aside>
+</main>
+<input type="file" id="file" multiple hidden accept=".horse,.zip,.png,.jpg,.jpeg,.webp,.bmp,.obj,.mtl">
+<div id="drop" hidden><p>Drop your horse here</p></div><div id="toast" role="status" aria-live="polite"></div><dialog id="dlg"></dialog>
+<script src="ingame.js"></script>
+<script type="module" src="place.js"></script>
+</body>
+</html>
