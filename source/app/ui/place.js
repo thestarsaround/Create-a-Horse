@@ -1,4 +1,4 @@
-// Create A Horse, "Add to game" - choose a model, its textures and everything about the sale; the server puts it into the game
+// Create a Horse, "Add to game" - choose a model, its textures and everything about the sale; the server puts it into the game
 import {Engine} from './engine.js';
 import {onePiece, split} from './split.js';
 import {models, bodyId} from './mix.js';

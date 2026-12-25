@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(sys.executable) if FROZEN else os.path.abspath(os.path.join(HERE, '..', '..'))
 RES = getattr(sys, '_MEIPASS', HERE)
 UI = os.path.join(RES, 'ui'); LIB = os.path.join(HOME, 'library'); DEV = '--dev' in sys.argv
-TEXCONV = next((p for p in (os.path.join(RES, 'texconv.exe'), os.path.join(HOME, '..', 'Image Converter', 'texconv.exe')) if os.path.exists(p)), None)
+TEXCONV = next((p for p in (os.path.join(RES, 'texconv.exe'), os.path.join(HOME, '..', '..', 'Image Converter', 'texconv.exe')) if os.path.exists(p)), None)
 import pictures
 pictures.TEXCONV = TEXCONV or ''
 import ingame, mix, sale, update
@@ -76,7 +76,7 @@ def mine_dir():
     if DEV: d = os.path.join(tempfile.gettempdir(), 'cah_test_my_horses')       # tests never touch the user's own horses
     else:
         import ctypes; buf = ctypes.create_unicode_buffer(300); ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf)
-        d = os.path.join(buf.value or os.path.expanduser('~'), 'Create A Horse', 'My horses')
+        d = os.path.join(buf.value or os.path.expanduser('~'), 'Create a Horse', 'My horses')
     os.makedirs(d, exist_ok=True); return d
 MINE = mine_dir()
 if DEV: [os.remove(os.path.join(MINE, f)) for f in os.listdir(MINE) if os.path.isfile(os.path.join(MINE, f))]
@@ -225,7 +225,7 @@ class Web(BaseHTTPRequestHandler):
                 else:
                     e = os.path.splitext(names[0])[1]; P = {names[0]: p if p.lower().endswith(e.lower()) else p + e}
                 if any(os.path.normcase(os.path.abspath(x)).startswith(os.path.normcase(os.path.abspath(LIB)) + os.sep) for x in P.values()):   # the presets stay as they are
-                    from window import MAIN; import ctypes; ctypes.windll.user32.MessageBoxW(MAIN[0], 'This is the app\'s own library folder, where the preset horses live.\n\nPlease choose another folder.', 'Create A Horse', 0x30); return self.reply(204)
+                    from window import MAIN; import ctypes; ctypes.windll.user32.MessageBoxW(MAIN[0], 'This is the app\'s own library folder, where the preset horses live.\n\nPlease choose another folder.', 'Create a Horse', 0x30); return self.reply(204)
                 old = [os.path.basename(x) for x in P.values() if x != p and os.path.exists(x)]
                 if old and not yes('Already in this folder:\n\n' + '\n'.join(old) + '\n\nReplace?'): return self.reply(204)
                 i = str(len(PLACES) + 1); PLACES[i] = P; return self.reply(200, json.dumps({'id': i, 'names': {n: os.path.basename(x) for n, x in P.items()}}).encode(), 'application/json')
@@ -281,7 +281,7 @@ def browser():
 
 
 def message(t):
-    import ctypes; ctypes.windll.user32.MessageBoxW(0, t, 'Create A Horse', 0x40)
+    import ctypes; ctypes.windll.user32.MessageBoxW(0, t, 'Create a Horse', 0x40)
 
 
 def asked(stays=False):
@@ -301,7 +301,7 @@ def bring():
 
 def main():
     if not os.path.exists(os.path.join(LIB, 'catalogue.json')):
-        return message('The "library" folder with the horses is missing.\n\nKeep "Create A Horse.exe" in the same folder as "library".')
+        return message('The "library" folder with the horses is missing.\n\nKeep "Create a Horse.exe" in the same folder as "library".')
     port = int(next((a[7:] for a in sys.argv if a.startswith('--port=')), 0)); plain = not port and '--dev' not in sys.argv
     first = plain
     try: s = Server(('127.0.0.1', 47815 if plain else port), Web)      # the same address every time, so the page remembers its settings
@@ -312,8 +312,8 @@ def main():
         s.server_close()
         if update.put(HOME, sys.executable): update.again(sys.executable); return os._exit(0)
         s = Server(('127.0.0.1', 47815), Web)
-    if FROZEN: update.tidy(sys.executable); update.start(HOME)
-    data = DEV and os.environ.get('CAH_DATA') or os.path.join(os.environ.get('LOCALAPPDATA', tempfile.gettempdir()), 'Create A Horse')
+    if FROZEN: update.spell(sys.executable); update.tidy(sys.executable); update.start(HOME)
+    data = DEV and os.environ.get('CAH_DATA') or os.path.join(os.environ.get('LOCALAPPDATA', tempfile.gettempdir()), 'Create a Horse')
     if not DEV or os.environ.get('CAH_DATA'): settings_open(data)      # test runs leave the user's settings alone
     if not DEV: bring()
     sale.setup(LIB, SET, settings_put, unpack)
@@ -330,7 +330,7 @@ def main():
         return os._exit(0)
     b = browser()     # no web component on this computer: use a browser instead
     if b: return subprocess.run([b, '--app=' + url, '--user-data-dir=' + os.path.join(data, 'browser'), '--no-first-run', '--no-default-browser-check', '--start-maximized'])
-    import webbrowser; webbrowser.open(url); message('Create A Horse is open in your web browser.\n\nKeep this message open while you paint. Press OK when you are done.')
+    import webbrowser; webbrowser.open(url); message('Create a Horse is open in your web browser.\n\nKeep this message open while you paint. Press OK when you are done.')
 
 
 if __name__ == '__main__': main()

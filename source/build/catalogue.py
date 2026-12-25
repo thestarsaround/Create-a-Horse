@@ -6,7 +6,7 @@ import names
 from names import parse,title,COATS,MANES,BREED,SAME,MAGIC,VARIANT
 from concurrent.futures import ThreadPoolExecutor
 HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.abspath(os.path.join(HERE,'..','..'))
-DONE=os.path.abspath(os.path.join(ROOT,'..','done'));OUT=os.path.join(ROOT,'library');SCR=sys.argv[1]
+DONE=os.path.abspath(os.path.join(ROOT,'..','..','All SSO Data Files'));OUT=os.path.join(ROOT,'library');SCR=sys.argv[1]
 M=json.load(open(os.path.join(SCR,'models.json'),encoding='utf8'));px=pickle.load(open(os.path.join(SCR,'px.pkl'),'rb'))
 VER=['Starshine Legacy 1','Starshine Legacy 2','Starshine Legacy 3','Starshine Legacy 4','Season Riders 1','Season Riders 2','Season Riders 3','Season Riders 4',
      '2014','2015','2016','2017 (february)','2017 (october)','2018','2019','2020','2021','2023','2025','2026']

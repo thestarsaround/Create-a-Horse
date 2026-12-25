@@ -66,7 +66,7 @@ def ask_path(folder=False, name='', kind='', title=None):
         if d: call(d, 2)
         ole.CoUninitialize(); AFTER[0]()
 AFTER = [lambda: None]      # what follows when one of Windows' own dialogs was closed: back into the game
-def yes(text, title='Create A Horse'):
+def yes(text, title='Create a Horse'):
     try: return user.MessageBoxW(MAIN[0], text, title, 0x34 | 0x100) == 6
     finally: AFTER[0]()
 

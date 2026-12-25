@@ -1,4 +1,4 @@
-// Create A Horse - 3D view and painting engine (WebGL 2, no libraries)
+// Create a Horse - 3D view and painting engine (WebGL 2, no libraries)
 // A "doc" is one texture being painted: the original picture + paint layers. The original itself is never changed.
 import {unfold} from './unfold.js';
 import {join} from './mix.js';

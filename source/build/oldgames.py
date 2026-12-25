@@ -4,7 +4,7 @@
 import struct, re, os, math, array, collections
 from deco import trs, mul, inv
 U = struct.unpack_from
-DONE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'done')); _T = {}
+DONE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'All SSO Data Files')); _T = {}
 
 def table(g):
     if g not in _T:

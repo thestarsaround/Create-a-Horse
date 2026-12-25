@@ -11,7 +11,7 @@ subprocess.run([csc, '/nologo', '/target:winexe', '/optimize', '/out:' + stub, '
 if not ALL: shutil.copyfile(stub, O); print(O, os.path.getsize(O), 'bytes'); sys.exit()
 t = O + '.part'; shutil.copyfile(stub, t); a = os.path.getsize(t); n = 0; Z = os.path.join(W, 'all.zip')
 with zipfile.ZipFile(Z, 'w') as z:
-    z.write(os.path.join(H, 'Create A Horse.exe'), 'Create A Horse.exe')
+    z.write(os.path.join(H, 'Create a Horse.exe'), 'Create a Horse.exe')
     for top in ('fonts', 'library'):
         for d, _, F in os.walk(os.path.join(H, top)):
             for f in F: p = os.path.join(d, f); z.write(p, os.path.relpath(p, H).replace('\\', '/'), zipfile.ZIP_DEFLATED if f.endswith(('.bin', '.json')) else zipfile.ZIP_STORED); n += 1

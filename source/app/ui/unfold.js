@@ -1,4 +1,4 @@
-// Create A Horse - gives every side of a horse its own piece of the picture
+// Create a Horse - gives every side of a horse its own piece of the picture
 // In the game many horses use one piece of the picture for the left and the right side (or for all four legs). Here the second one gets a place of its own,
 // to the right of the original picture, turned over like a mirror image. The original picture keeps its place and size, so nothing looks different until it is painted.
 // layout = {f: how many times wider the picture gets, page: the whole picture once more, turned over, rects: single pieces [from x, y, width, height, to x, y, turned over], in 1/64 of the picture}

@@ -13,7 +13,7 @@ class Part : Stream {                       // a stretch of a file as a file of 
 }
 
 class Setup : Form {
-  const string N = "Create a Horse", EXE = "Create A Horse.exe", REG = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CreateAHorse"; static readonly byte[] MARK = Encoding.ASCII.GetBytes("CAHSETUP");
+  const string N = "Create a Horse", EXE = "Create a Horse.exe", REG = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CreateAHorse"; static readonly byte[] MARK = Encoding.ASCII.GetBytes("CAHSETUP");
   static string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", N), me = Application.ExecutablePath; static bool test, quiet, web; static long at, len;
   Label head = new Label(), text = new Label(); ProgressBar bar = new ProgressBar(); Button go = new Button(), no = new Button(); CheckBox desk = new CheckBox(); bool busy, stop, done;
   static readonly Color dark = Color.FromArgb(36, 52, 109), pink = Color.FromArgb(208, 47, 113), pale = Color.FromArgb(253, 240, 246);

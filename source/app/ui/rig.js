@@ -1,11 +1,11 @@
-// Create A Horse - the horse as a game model: body, mane, skeleton and animations in one .glb file (only for the export; the app never plays them)
+// Create a Horse - the horse as a game model: body, mane, skeleton and animations in one .glb file (only for the export; the app never plays them)
 const lib = async f => { const r = await fetch('pics/' + f); if (!r.ok) throw new Error('A file of this horse is missing: ' + f); return r; };
 async function open(f) { const b = await new Response((await lib(f)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true); return {h: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n}; }
 const mulq = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
 const setOf = c => c.split('_')[0];
 
-// m: the model's entry, M: its mesh in the app, L: [{name, png, parts: [{s, c}], cut, body, glow}], or null for the skeleton alone; anims: with the animations
-export async function glb(title, m, M, L, anims) {
+// m: the model's entry, M: its mesh in the app, L: [{name, png, parts: [{s, c}], cut, body, glow}], or null for the skeleton alone; anims: with the animations; game: for textures in the game's own layout
+export async function glb(title, m, M, L, anims, game) {
   const R = await open(`rigs/${(m.base || m).id}.rig`), B = R.h.bones, bins = []; let size = 0;
   const J = {asset: {version: '2.0', generator: 'Create a Horse'}, scene: 0, scenes: [{name: title, nodes: [0]}], nodes: [], buffers: [], bufferViews: [], accessors: [], skins: [], animations: []};
   const view = (a, target) => { const u = new Uint8Array(a.buffer || a, a.byteOffset || 0, a.byteLength), pad = -u.length & 3; J.bufferViews.push({buffer: 0, byteOffset: size, byteLength: u.length, ...(target ? {target} : {})}); bins.push(u); if (pad) bins.push(new Uint8Array(pad)); size += u.length + pad; return J.bufferViews.length - 1; };
@@ -26,7 +26,7 @@ export async function glb(title, m, M, L, anims) {
       for (const [k, i] of ids) {
         const s = k < nv ? k : M.src[k - nv], o = H ? s * 6 : s * 8, U = H || V, l = Math.hypot(U[o + 3], U[o + 4], U[o + 5]) || 1;
         P.set([U[o] * f, U[o + 1], U[o + 2] * f], i * 3); if (l === 1 && !U[o + 3] && !U[o + 4] && !U[o + 5]) N[i * 3 + 1] = 1; else N.set([U[o + 3] * f / l, U[o + 4] / l, U[o + 5] * f / l], i * 3);
-        T.set([M.V[k * 8 + 6], M.V[k * 8 + 7]], i * 2); Q.set(W.subarray(s * 4, s * 4 + 4), i * 4); Y.set(W.subarray(nv * 4 + s * 4, nv * 4 + s * 4 + 4), i * 4); for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], P[i * 3 + j]); hi[j] = Math.max(hi[j], P[i * 3 + j]); }
+        T.set(game ? [M.T0[k * 2], M.T0[k * 2 + 1]] : [M.V[k * 8 + 6], M.V[k * 8 + 7]], i * 2); Q.set(W.subarray(s * 4, s * 4 + 4), i * 4); Y.set(W.subarray(nv * 4 + s * 4, nv * 4 + s * 4 + 4), i * 4); for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], P[i * 3 + j]); hi[j] = Math.max(hi[j], P[i * 3 + j]); }
       }
       J.images.push({name: x.name, mimeType: 'image/png', bufferView: view(new Uint8Array(await x.png.arrayBuffer()))}); J.textures.push({sampler: 0, source: J.images.length - 1}); const t = {index: J.textures.length - 1};
       J.materials.push({name: x.name, doubleSided: !x.body || !!x.cut, pbrMetallicRoughness: {baseColorTexture: t, metallicFactor: 0, roughnessFactor: .85}, ...(x.glow ? {alphaMode: 'BLEND', emissiveTexture: t, emissiveFactor: [1, 1, 1]} : x.cut ? {alphaMode: 'MASK', alphaCutoff: .5} : {})});
