@@ -1,0 +1,23 @@
+// every rideable model and some mixed horses as a .glb: opened again, the horse put into the middle of its gallop, how much its triangles stretch
+const A = CAH, wait = t => new Promise(r => setTimeout(r, t));
+const I4 = () => [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c*4+r] += a[k*4+r] * b[c*4+k]; return o; };
+const trs = (t=[0,0,0], q=[0,0,0,1], s=[1,1,1]) => { const [x,y,z,w]=q; return [(1-2*(y*y+z*z))*s[0],2*(x*y+z*w)*s[0],2*(x*z-y*w)*s[0],0,2*(x*y-z*w)*s[1],(1-2*(x*x+z*z))*s[1],2*(y*z+x*w)*s[1],0,2*(x*z+y*w)*s[2],2*(y*z-x*w)*s[2],(1-2*(x*x+y*y))*s[2],0,...t,1]; };
+export async function check(blob, clip) {
+  const b = await blob.arrayBuffer(), d = new DataView(b), jl = d.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 20, jl))), o0 = 28 + jl;
+  if (d.getUint32(8, true) !== b.byteLength) throw new Error('length');
+  const N = {SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}, T = {5121:Uint8Array,5122:Int16Array,5126:Float32Array,5125:Uint32Array}, get = i => { const a = J.accessors[i], v = J.bufferViews[a.bufferView], n = a.count * N[a.type]; if (n * T[a.componentType].BYTES_PER_ELEMENT > v.byteLength) throw new Error('accessor ' + i); const x = new T[a.componentType](b.slice(o0 + v.byteOffset, o0 + v.byteOffset + n * T[a.componentType].BYTES_PER_ELEMENT)); return a.normalized ? Float32Array.from(x, e => e / (a.componentType === 5121 ? 255 : 32767)) : x; };
+  const pose = anim => { const L = J.nodes.map(n => ({t: n.translation, q: n.rotation, s: n.scale})); if (anim) for (const c of anim.channels) { const s = anim.samplers[c.sampler], t = get(s.input), v = get(s.output), k = t.findIndex(x => x >= t[t.length - 1] * .4), w = c.target.path === 'rotation' ? 4 : 3, n = Math.max(0, k); if (v.length !== t.length * w) throw new Error('keys'); L[c.target.node][{rotation:'q',translation:'t',scale:'s'}[c.target.path]] = [...v.slice(n * w, n * w + w)]; }
+    const G = []; const go = (i, m) => { G[i] = mul(m, trs(L[i].t, L[i].q, L[i].s)); for (const k of J.nodes[i].children || []) go(k, G[i]); }; for (const i of J.scenes[0].nodes) go(i, I4()); return G; };
+  const an = (J.animations || []).find(a => a.name === clip) || (J.animations || [])[0], sk = J.skins[0], ibm = get(sk.inverseBindMatrices), out = {n: (J.animations || []).length, clip: an && an.name}, res = [];
+  for (const G of [pose(null), pose(an)]) { const M = sk.joints.map((n, i) => mul(G[n], [...ibm.slice(i * 16, i * 16 + 16)])), P = [];
+    for (const me of J.meshes) { const p = me.primitives[0], X = get(p.attributes.POSITION), Q = get(p.attributes.JOINTS_0), W = get(p.attributes.WEIGHTS_0), I = get(p.indices), Y = new Float32Array(X.length); for (let v = 0; v < X.length / 3; v++) for (let j = 0; j < 4; j++) { const w = W[v*4+j]; if (!w) continue; const m = M[Q[v*4+j]]; if (!m) throw new Error('bone'); for (let c = 0; c < 3; c++) Y[v*3+c] += w * (m[c]*X[v*3] + m[4+c]*X[v*3+1] + m[8+c]*X[v*3+2] + m[12+c]); } P.push({X, Y, I, name: me.name}); }
+    res.push(P); }
+  const len = (Y, a, b) => Math.hypot(Y[a*3]-Y[b*3], Y[a*3+1]-Y[b*3+1], Y[a*3+2]-Y[b*3+2]); let worst = 0, move = 0;
+  res[0].forEach((p, k) => { const q = res[1][k], turned = J.nodes[0].rotation; for (let i = 0; i < p.X.length / 3; i++) { const f = turned ? -1 : 1; move = Math.max(move, Math.hypot(p.Y[i*3] - p.X[i*3], p.Y[i*3+1] - p.X[i*3+1], p.Y[i*3+2] - p.X[i*3+2]) , 0); if (turned && i > 50) break; } for (let i = 0; i < p.I.length; i += 3) for (const [a, b] of [[0,1],[1,2],[2,0]]) { const g = len(q.Y, p.I[i+a], p.I[i+b]) - len(p.Y, p.I[i+a], p.I[i+b]); if (g > worst) worst = g; } });
+  out.rest = +move.toFixed(3); out.stretch = +worst.toFixed(2); out.pose = res[1]; out.J = J; return out;
+}
+export async function all(k, n, mixes) {
+  const {glb} = await import('/rig.js'), M = A.MODEL, L = (mixes || A.cat.models.filter(m => m.rig).map(m => m.id)).filter((_, i) => i % n === k), out = [], p1 = new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))]);
+  for (const id of L) try { const m = M[id]; await A.show(A.fromWhole(m, m.whole[0])); const P = A.eng.scene.parts.filter(p => p.on && p.doc), D = [...new Set(P.map(p => p.doc))]; const g = await glb(id, m, A.eng.scene.mesh, D.map((d, i) => { const parts = P.filter(p => p.doc === d); return {name: 'p' + i, png: p1, parts, body: 1}; }), true); const c = await check(g.blob, 'gallop'); out.push([id, c.n, c.clip, c.rest, c.stretch, g.blob.size >> 10]); } catch (e) { out.push([id, 'CRASH', String(e.stack).slice(0, 200)]); }
+  return out;
+}
