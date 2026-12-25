@@ -91,7 +91,7 @@ nav #libBtn[aria-pressed=true]{background:var(--cream);color:var(--berryT);box-s
 #lasso circle{fill:#fff;stroke:#bd2463;stroke-width:2}#lasso circle.first{stroke-width:3}#lasso circle.shut{fill:#bd2463;stroke:#fff}
 .float{position:absolute;left:0;top:0;cursor:move;touch-action:none;outline:2px dashed #bd2463;outline-offset:2px}
 #pasteBar{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);width:min(430px,calc(100% - 32px));box-sizing:border-box;background:var(--cream);border-radius:20px;box-shadow:var(--soft);padding:12px 16px;display:flex;flex-direction:column;gap:7px}#pasteBar[hidden]{display:none}#pasteBar p{margin:0;font-weight:700;text-align:center}#pasteBar .r{grid-template-columns:44px 1fr}#pasteBar .pill{font-size:13px;padding-top:7px;padding-bottom:7px}
-.sides{margin:10px 0}.sides[hidden]{display:none}
+#layT{margin:7px 0 9px}.sides{margin:10px 0}.sides[hidden]{display:none}
 
 .keys{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:2px 3px;font-size:12px;line-height:1.35}.keys dt{font-weight:700}.keys dd{color:var(--mute)}
 #menu{position:fixed;z-index:25;background:var(--panel);border-radius:14px;box-shadow:0 6px 24px #0005;padding:6px;display:flex;flex-direction:column;min-width:140px}#menu button{text-align:left;padding:8px 14px;border-radius:9px;font-weight:600}#menu button:hover,#menu button:focus-visible{background:var(--sand);outline:none}
