@@ -1,7 +1,7 @@
 # One game folder and the horses placed in it.
 # Everything about a placed horse is kept in <game>/PlaceAHorse/horses/<number>/: horse.json (what was chosen), its pictures as they were
 # given, and what was made from them. The game files are always written from these, all horses at once.
-import array, base64, io, json, os, re, shutil, struct, threading, time, zlib
+import array, base64, io, itertools, json, os, re, shutil, struct, threading, time, zlib
 from PIL import Image
 import horses, mix, models, market, native, old, pictures, running, servers, texts, world
 from packs import MARK, Packs
@@ -16,6 +16,14 @@ SLOT = {'saddle': r'horsesaddle', 'blanket': r'horseblanket', 'bridle': r'horser
 
 
 def is_game(d): return os.path.exists(os.path.join(d, 'PackFiles', 'p_00000000.csaheader')) or any(os.path.exists(os.path.join(d, 'Data', f)) for f in ('Manager.pxo', 'HorseManager.pxo', 'GlobalSpaceObjects.pxo'))
+
+
+def whole(d):
+    """a game, and not a folder with a few files to copy into one (an add-on, a backup)? The smallest game has 18,000 files in its folder Data"""
+    if os.path.isdir(os.path.join(d, 'PackFiles')): return True
+    try:
+        with os.scandir(os.path.join(d, 'Data')) as L: return sum(1 for _ in itertools.islice(L, 5000)) == 5000
+    except OSError: return False
 
 
 def find_games(folder, deep=4):
@@ -38,7 +46,7 @@ def find_games(folder, deep=4):
         for d in [os.path.normpath(folder)]:
             p = os.path.join(d, 'Data')
             if os.path.isdir(p) and any(f.lower().endswith('.pxo') for f in os.listdir(p)): out.append(d)
-    return sorted(out)
+    return sorted([d for d in out if whole(d)] or out)      # add-ons only when there is nothing else: the window says what they are
 
 
 def label(client):

@@ -15,12 +15,14 @@ def setup(lib, settings, put, un):
 def say(t): NOW['say'] = t
 def games(): return [dict(path=g, label=place.label(g)) for g in NOW['games']]
 def known(path):                               # games of before, those that are still there
-    L = [g for g in json.loads(SET['v'].get('games') or '[]') if os.path.isdir(g) and place.is_game(g)]; return L
+    L = [g for g in json.loads(SET['v'].get('games') or '[]') if os.path.isdir(g) and place.is_game(g) and place.whole(g)]; return L
 def known_games(): return NOW['games'] or known(0)
 def remember(): settings_put({'games': json.dumps(NOW['games'][:60])})
 def found(folder):
     L = place.find_games(folder)
     if not L: raise ValueError('There is no Star Stable in this folder. Choose the folder of the game itself: the one that has "Data" or "PackFiles" in it, or a folder above it.')
+    L = [g for g in L if place.whole(g)]
+    if not L: raise ValueError('This folder has only a few files of a game in it, like an add-on or a backup. Choose the folder of the game itself: its "Data" folder has many thousands of files.')
     NOW['games'] += [g for g in L if g not in NOW['games']]; remember(); return L
 def open_game(path):
     if path not in NOW['games']: raise ValueError('Choose the folder of this game first.')

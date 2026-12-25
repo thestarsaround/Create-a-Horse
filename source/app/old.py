@@ -319,7 +319,9 @@ class OldGame(Game):
     def places(s, files, ids, refuse):                 # the magic places ask for one breed by its name; ours are added there
         def add(t):
             q = re.search(r'ChangeTo\w+\.Start\(\);', t); return t + ''.join('\nif ( global/Horse.GetHorseType() == %d )\n{\n\tglobal/MagicAreas/%s\n}\n' % (k, q[0]) for k in ids) if q and '"JorvikPrehistoric"' in t else t
-        w = s.packs.files[s.lists['world']]; files[w] = rewrite(files[w], 'global/MagicAreas/ChangeTo', add); f = next((f for f in ('fo_gameplaysystems.pxo', *(f for f in s.packs.sized('.pxo') if f not in s.raw)) if s.packs.has(f) and hidden_in(s.packs.read(f), 'CANT_CHANGE_HAIR')), None)      # and the hairdresser, as in the later games
+        w = s.packs.files[s.lists['world']]      # (a horse that is added but stands nowhere yet has changed nothing in this file)
+        if ids: files[w] = rewrite(files.get(w) or s.raw[s.lists['world']], 'global/MagicAreas/ChangeTo', add)
+        f = next((f for f in ('fo_gameplaysystems.pxo', *(f for f in s.packs.sized('.pxo') if f not in s.raw)) if s.packs.has(f) and hidden_in(s.packs.read(f), 'CANT_CHANGE_HAIR')), None)      # and the hairdresser, as in the later games
         no = 'global/InfoTextWindow4_NoDelays/TextCenter.SetDataString("CANT_CHANGE_HAIR_ON_HORSE");\n\tglobal/InfoTextWindow4_NoDelays.Start();\n\tthis/StopFlag.SetDataInt(1);\n\treturn;'
         ask = {'magic': 'if ( global/Horse.GetHorseType() == %d )\n{\n\tif ( global/Horse.IsHorseAppearanceMagical() == 1 )\n\t{\n\t' + no + '\n\t}\n}\n', 'all': 'if ( global/Horse.GetHorseType() == %d )\n{\n\t' + no + '\n}\n'}
         if f and refuse: files[s.packs.files[f]] = rewrite(s.packs.read(f), '"CANT_CHANGE_HAIR_ON_HORSE"', lambda t: ''.join(ask[how] % k for k, how in refuse.items()) + t)
