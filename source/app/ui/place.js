@@ -1,11 +1,12 @@
 // Create a Horse, "Add to game" - choose a model, its textures and everything about the sale; the server puts it into the game
 import {Engine} from './engine.js';
+import {engineOn, lost} from './gfx.js';
 import {onePiece, split} from './split.js';
 import {models, bodyId} from './mix.js';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (t, o = {}, ...k) => { const e = document.createElement(t); for (const n in o) if (n.startsWith('on')) e[n] = o[n]; else if (n in e && n !== 'list') e[n] = o[n]; else e.setAttribute(n, o[n]); e.append(...k.filter(x => x != null)); return e; };
-let tt; function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => e.className = '', bad ? 7000 : 2800); }
-const fail = e => { console.error(e); toast(e.message || String(e), true); };
+let tt; function toast(t, bad, ms) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => e.className = '', ms || (bad ? 7000 : 2800)); }
+const fail = e => { console.error(e); if (!lost()) toast(e.message || String(e), true); };
 const store = {get(k, d) { try { return JSON.parse(localStorage['cah.' + k]) ?? d; } catch { return d; } }, set(k, v) { const s = JSON.stringify(v); try { localStorage['cah.' + k] = s; } catch {} fetch('set', {method: 'POST', body: JSON.stringify({[k]: s}), keepalive: true}).catch(() => {}); }};
 async function post(path, body) { const r = await fetch(path, {method: 'POST', body}); if (!r.ok) throw new Error(await r.text() || 'Something went wrong.'); return r; }
 const ask = async (what, q = {}, body) => (await post('do/' + what + '?' + new URLSearchParams(q), body)).json();
@@ -13,7 +14,7 @@ const ask = async (what, q = {}, body) => (await post('do/' + what + '?' + new U
 let busyN = 0, sayT; async function busy(p, text = 'Loading…') { busyN++; $('#busy b').textContent = text; const t = setTimeout(() => $('#busy').hidden = false, 150); clearInterval(sayT); sayT = setInterval(async () => { try { const s = (await (await fetch('say')).json()).say; if (s && busyN) $$('.saying').concat($('#busy b')).forEach(b => b.textContent = s + '…'); } catch {} }, 500);
   try { return await p; } finally { clearTimeout(t); if (!--busyN) { $('#busy').hidden = true; clearInterval(sayT); } } }
 
-const eng = new Engine($('#view')), cat = await (await fetch('pics/catalogue.json')).json(), MODEL = (cat.models = cat.models.filter(m => !/^foal/.test(m.id)), models([...cat.models, ...cat.old]));
+const eng = engineOn($('#view'), toast), cat = await (await fetch('pics/catalogue.json')).json(), MODEL = (cat.models = cat.models.filter(m => !/^foal/.test(m.id)), models([...cat.models, ...cat.old]));
 for (const m of Object.values(MODEL)) { m.B = Object.fromEntries(m.body.map(e => [e.t, e])); m.H = Object.fromEntries(m.hair.map(e => [e.t, e])); m.start = m.whole.find(w => w.k === m.first) || m.whole[0]; m.start2 = m.whole.find(w => w.k === m.magic) || m.start; }
 let G = null, MINE = [], GAMES = [];     // what the chosen game has; saved horses; games of before
 const clean = s => s.replace(/[\\/:*?"<>|]+/g, '_').replace(/\.(png|jpe?g|webp|bmp)$/i, '');
@@ -299,14 +300,13 @@ async function bringBack() { if (!await sure('Bring back deleted horses?', `${ma
 const V = $('#view'); let act = null; V.onpointerdown = e => { V.setPointerCapture(e.pointerId); act = {x: e.clientX, y: e.clientY, move: e.button === 1 || e.shiftKey}; }; V.onpointerup = V.onpointercancel = () => act = null; V.oncontextmenu = e => e.preventDefault();
 V.onpointermove = e => { if (!act) return; const dx = e.clientX - act.x, dy = e.clientY - act.y, c = eng.cam; act.x = e.clientX; act.y = e.clientY; if (act.move) { const {x, y} = eng.axes(), k = c.dist * .56 / V.clientHeight; c.at = c.at.map((v, i) => v - x[i] * dx * k + y[i] * dy * k); } else { c.yaw += (eng.mirror ? -dx : dx) * .008; c.pitch = Math.min(1.5, Math.max(-1.3, c.pitch + dy * .006)); } eng.stale = eng.dirty = true; };
 V.addEventListener('wheel', e => { e.preventDefault(); eng.cam.dist = Math.min(30, Math.max(.4, eng.cam.dist * Math.exp(e.deltaY * .001))); eng.stale = eng.dirty = true; }, {passive: false});
-V.addEventListener('webglcontextlost', () => toast('The graphics card stopped responding. Please restart the app.', true));
 { const b = $('#theme'), set = v => { document.documentElement.dataset.theme = v ? 'dark' : ''; b.setAttribute('aria-checked', v); b.title = v ? 'Switch to light mode' : 'Switch to dark mode'; }; set(store.get('dark', false)); b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; store.set('dark', v); set(v); }; addEventListener('storage', e => { if (e.key === 'cah.dark') set(store.get('dark', false)); }); }
 
 $$('#paneBar button').forEach(b => b.onclick = () => { document.documentElement.dataset.pane = b.dataset.pane; $$('#paneBar button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
 
 // ---------- start
 const top_ = window.parent !== window && window.parent.CAH, seen = () => !window.frameElement || !window.frameElement.hidden; if (top_) $('#back').onclick = () => top_.paint(); else $('#back').hidden = true;
-const loop = () => { try { if (seen() && !MANAGE) eng.render(); } catch (e) { fail(e); } requestAnimationFrame(loop); }; requestAnimationFrame(loop); Object.assign(eng.fxOn, {glow: true});
+const loop = () => { try { if (!lost() && seen() && !MANAGE) eng.render(); } catch (e) { fail(e); } requestAnimationFrame(loop); }; requestAnimationFrame(loop); Object.assign(eng.fxOn, {glow: true});
 gameUI(); list(); { const m = MODEL.gh22 || cat.models[0]; await take(fromWhole(m, m.start), true).catch(fail); }
 window.PAH = {mate, gamesUI, get unsaved() { return isUnsaved; }, eng, cat, MODEL, forms, fromWhole, take, form, show, importFiles, openHorse, openGame, horse, send, packForm, docOf, slotsOf, missing, pickModel, refresh, breeds, price, placeUI, placedUI, marketUI, manage, inReleases, get G() { return G; }, get breed() { return breed; }, set breed(b) { breed = b; price(); breeds(); }, get at() { return at; }, ready: true};
 if (new URLSearchParams(location.search).has('manage')) await manage(true); else try { const s = await ask('state'); GAMES = s.games; if (s.last) await openGame(s.last); else if (!new URLSearchParams(location.search).has('bare')) gamesUI(); if (G && G.repaired) toast('The horses you placed before were repaired'); } catch (e) { fail(e); }
