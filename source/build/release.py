@@ -4,7 +4,7 @@ The first version holds everything, later ones only what changed since; what was
 Never delete an older version online: the installer fetches all of them, one after another."""
 import os, sys, json, hashlib, zipfile, subprocess, re
 A = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')); H = os.path.abspath(os.path.join(A, '..', '..')); R = os.environ.get('CAH_OUT') or os.path.join(H, '..', 'Updates')
-KEY = os.path.join(os.environ.get('CAH_KEYS') or os.path.join(H, '..', 'Update key - keep private'), 'key.pem'); EXE = os.path.join(H, 'Create A Horse.exe'); MOST = 1500 << 20      # GitHub takes files up to 2 GB
+KEY = os.path.join(os.environ.get('CAH_KEYS') or os.path.join(H, '..', 'Update key - keep private'), 'key.pem'); EXE = os.path.join(H, 'Create a Horse.exe'); MOST = 1500 << 20      # GitHub takes files up to 2 GB
 sys.path.insert(0, A); sys.dont_write_bytecode = True
 import update
 

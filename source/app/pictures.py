@@ -3,7 +3,7 @@ import io, math, os, struct, subprocess, tempfile, time
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEXCONV = next((p for p in (os.path.join(HERE, 'texconv.exe'), os.path.join(HERE, '..', '..', '..', 'Image Converter', 'texconv.exe')) if os.path.exists(p)), '')
+TEXCONV = next((p for p in (os.path.join(HERE, 'texconv.exe'), os.path.join(HERE, '..', '..', '..', '..', 'Image Converter', 'texconv.exe')) if os.path.exists(p)), '')
 
 
 def word(t, key=True):

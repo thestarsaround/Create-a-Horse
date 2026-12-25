@@ -29,7 +29,7 @@ def material(b):
     return [round(x, 4) for x in f]
 
 
-DONE = os.path.abspath(os.path.join(HERE, '..', '..', '..', 'done')); _conv = {}
+DONE = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..', 'All SSO Data Files')); _conv = {}
 
 
 def picture(name):
@@ -43,7 +43,7 @@ def picture(name):
     d = b[b.index(b'DDS '):]
     try: return Image.open(io.BytesIO(d)).convert('RGBA')
     except Exception:      # kinds of DDS that Pillow cannot read
-        tc = os.path.join(HERE, '..', '..', '..', 'Image Converter', 'texconv.exe')
+        tc = os.path.join(HERE, '..', '..', '..', '..', 'Image Converter', 'texconv.exe')
         with tempfile.TemporaryDirectory() as t:
             p = os.path.join(t, 'x.dds'); open(p, 'wb').write(d); subprocess.run([tc, '-ft', 'png', '-y', '-o', t, p], capture_output=True)
             return Image.open(os.path.join(t, 'x.png')).convert('RGBA')

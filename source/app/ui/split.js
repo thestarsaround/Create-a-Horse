@@ -1,4 +1,4 @@
-// Create A Horse - takes apart textures from before the oldest horses got a mane and tail of their own (build/split.py)
+// Create a Horse - takes apart textures from before the oldest horses got a mane and tail of their own (build/split.py)
 // Those pictures show body, mane and tail together. M = the model as it is now, O = the one-piece model (its id ends in -1),
 // cut = {y: the new hair's style, b: size of the body picture in the game, h: size of the new hair picture}
 const LUM = (p, i) => p[i] * .3 + p[i + 1] * .6 + p[i + 2] * .1;

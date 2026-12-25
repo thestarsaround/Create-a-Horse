@@ -7,7 +7,7 @@ from names import parse,title,COATS,MANES,BREED,SAME
 from meshes import load,VERS
 from pme import packs,read
 import fbx
-HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.abspath(os.path.join(HERE,'..','..'));DONE=os.path.abspath(os.path.join(ROOT,'..','done'))
+HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.abspath(os.path.join(HERE,'..','..'));DONE=os.path.abspath(os.path.join(ROOT,'..','..','All SSO Data Files'))
 OUT=os.path.join(ROOT,'library');SCR=sys.argv[1] if len(sys.argv)>1 else '.'
 SSO=[v for v in VERS]
 ORDER=['Starshine Legacy 1','Starshine Legacy 2','Starshine Legacy 3','Starshine Legacy 4','Star Academy 1','Star Academy 2','Star Academy 3','Star Academy 4','Season Riders 1','Season Riders 2','Season Riders 3','Season Riders 4']+SSO

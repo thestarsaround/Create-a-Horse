@@ -1,7 +1,7 @@
 """library/native.json: which pictures of the games look exactly like the library's ones, {picture of the library: [checksums of the game's files]}.
 With it the app knows when a preset can be the game's own horse. Needs the game packs (packs.pkl, see library.py) and the converted pictures in "done".  native.py [-v]"""
 import json, os, sys, zlib, multiprocessing as mp
-HERE = os.path.dirname(os.path.abspath(__file__)); LIB = os.path.join(HERE, '..', '..', 'library'); DONE = os.path.join(HERE, '..', '..', '..', 'done'); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'app')]
+HERE = os.path.dirname(os.path.abspath(__file__)); LIB = os.path.join(HERE, '..', '..', 'library'); DONE = os.path.join(HERE, '..', '..', '..', '..', 'All SSO Data Files'); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'app')]
 import importlib.util
 q = importlib.util.spec_from_file_location('app_native', os.path.join(HERE, '..', 'app', 'native.py')); A = importlib.util.module_from_spec(q); q.loader.exec_module(A)
 from PIL import Image

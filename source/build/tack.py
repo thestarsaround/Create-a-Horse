@@ -557,7 +557,7 @@ def snug(parts, body):                         # a girth that hangs below the be
 
 _packs = {}
 def game(v):
-    if v not in _packs: _packs[v] = Packs(os.path.join(TOP, 'done', v, 'original'))
+    if v not in _packs: _packs[v] = Packs(os.path.join(TOP, '..', 'All SSO Data Files', v, 'original'))
     return _packs[v]
 
 
