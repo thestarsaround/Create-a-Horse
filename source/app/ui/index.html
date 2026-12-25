@@ -38,7 +38,7 @@
     <button id="open" title="Open a painting you saved to keep working on it">Open painting</button>
     <button id="keep" title="Keep this horse in My horses, layers and effects included (Ctrl+S)">Save painting</button>
   </nav>
-  <div class="cta"><button id="theme" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode"><i><svg class="sun"><use href="#i-sun"/></svg><svg class="moon"><use href="#i-moon"/></svg></i></button><button id="import" class="pill pale" title="PNG, OBJ or a horse zip (you can also drop files anywhere)">Import</button><button id="export" class="pill" title="Save your textures as PNG or OBJ, or the whole horse as a zip (Ctrl+E)">Export</button><button id="sell" class="pill" title="Sell this horse in your own Star Stable">Add to game</button><button id="toMini" class="pill pale" title="Show this app as a little window inside your game" hidden>Into the game</button><button id="toFull" class="pill pale" title="Show this app in a big window of its own again" hidden>Big window</button></div>
+  <div class="cta"><button id="theme" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode"><i><svg class="sun"><use href="#i-sun"/></svg><svg class="moon"><use href="#i-moon"/></svg></i></button><button id="import" class="pill pale" title="A texture, a picture to put on the horse (PNG or JPG), an OBJ or a horse zip. You can also drop files anywhere">Import</button><button id="export" class="pill" title="Save your textures as PNG or OBJ, or the whole horse as a zip (Ctrl+E)">Export</button><button id="sell" class="pill" title="Sell this horse in your own Star Stable">Add to game</button><button id="toMini" class="pill pale" title="Show this app as a little window inside your game" hidden>Into the game</button><button id="toFull" class="pill pale" title="Show this app in a big window of its own again" hidden>Big window</button></div>
 </header>
 <main>
   <div id="paneBar" class="seg"><button data-pane="left" aria-pressed="true">Horses</button><button data-pane="right" aria-pressed="false">Tools</button></div>
@@ -64,6 +64,7 @@
       <div class="seg" id="cams"><button data-cam="side">Left</button><button data-cam="side2">Right</button><button data-cam="front">Front</button><button data-cam="back">Back</button><button data-cam="face">Face</button></div>
       <div class="seg" id="flats" hidden><button id="flatBody" aria-pressed="true">Body</button><button id="flatHair" aria-pressed="false">Hair</button><button id="wire" aria-pressed="false">Show outlines</button><button id="alpha" aria-pressed="false">Show see-through</button></div></div>
     <div id="styles"></div>
+    <svg id="picBox" aria-hidden="true" hidden><polygon/><line/><circle r="7"/><circle r="7"/><circle r="7"/><circle r="7"/><circle r="8" class="turn"/></svg>
     <svg id="lasso" aria-hidden="true"><path/><path/><g></g></svg>
     <div id="pasteBar" hidden><p>Drag the piece where you want it</p><label class="r">Size<input type="range" id="pSize" min="-100" max="100"></label><label class="r">Turn<input type="range" id="pTurn" min="-180" max="180"></label><div class="row2"><button class="pill" id="pPut" title="Put it on the horse (Enter)">Place it</button><button class="pill pale" id="pSame" title="Put it exactly where it was copied from. Works on horses of the same model">Same spot</button><button class="pill pale" id="pFlip" title="Turn the piece over, left to right">Flip</button><button class="pill pale" id="pOff" title="Forget it (Esc)">Cancel</button></div></div>
     <div id="busy" hidden><span></span>Loading…</div>
@@ -101,7 +102,8 @@
       <button class="pill" id="selClose" title="Ends the selection, so you can paint anywhere again (or press Esc)" hidden>Close selection</button></div>
     <div class="card" id="cFx"><h3>Effects</h3><label class="check"><input type="checkbox" id="light" checked> <span>Show exact colours<small>no shadows</small></span></label><div id="fxList"></div><div id="fxAdd"></div></div>
     <div class="card" id="cLayers"><h3>Layers <small id="lOf"></small><span class="sp"></span><button class="ic" id="lAdd" title="New layer"><svg><use href="#i-plus"/></svg></button><button class="ic" id="lUp" title="Move layer up"><svg><use href="#i-up"/></svg></button><button class="ic" id="lDown" title="Move layer down"><svg class="down"><use href="#i-up"/></svg></button><button class="ic" id="lDel" title="Delete layer"><svg><use href="#i-bin"/></svg></button></h3>
-      <div id="layers"></div><div id="lProps"><label class="r">Opacity<input type="range" id="lOp" min="0" max="100"><output></output></label><label class="r sel">Blending<select id="lMode"></select></label></div></div>
+      <div id="layers"></div><div id="lProps"><label class="r">Opacity<input type="range" id="lOp" min="0" max="100"><output></output></label><label class="r sel">Blending<select id="lMode"></select></label></div>
+      <div id="picProps" hidden><p id="picSay"></p><label class="r">Size<input type="range" id="picSize" min="-100" max="100"></label><label class="r">Turn<input type="range" id="picTurn" min="-180" max="180"></label><div class="row2"><button class="pill pale" id="picFlip" title="Turn the picture over, left to right">Flip</button><button class="pill pale" id="picFind" title="Turn the horse so you can see the picture">Show me</button></div><div class="row2"><button class="pill pale" id="picFlat" title="Makes this a normal paint layer, so you can erase, blend and paint on it. It can't be moved after that">Turn into paint</button></div></div></div>
     <div class="card" id="cTune"><h3>Recolour <small id="tOf"></small><span class="sp"></span><button class="tiny" id="tReset">Reset</button></h3>
       <label class="r">Hue<input type="range" id="t0" min="-50" max="50"><output></output></label><label class="r">Saturation<input type="range" id="t1" min="-100" max="100"><output></output></label><label class="r">Brightness<input type="range" id="t2" min="-100" max="100"><output></output></label><label class="r">Contrast<input type="range" id="t3" min="-60" max="100"><output></output></label></div>
     <div class="card" id="cSten"><h3>Stencils <small id="sOf"></small><span class="sp"></span></h3>
@@ -112,7 +114,7 @@
   </aside>
 </main>
 <button id="bubble" title="Open Create a Horse" aria-label="Open Create a Horse"><svg><use href="#i-shoe"/></svg></button>
-<div id="drop" hidden><p>Drop your texture here</p></div>
+<div id="drop" hidden><p>Drop your texture or picture here</p></div>
 <div id="toast" role="status"></div>
 <div id="newV" role="status" hidden><p><b>A new version is ready</b><span></span></p><button class="pill" id="newGo">Restart now</button><button class="pill pale" id="newNo" title="It is put in place when you close the app">Later</button></div>
 <dialog id="dlg"></dialog>
