@@ -350,3 +350,4 @@ if __name__ == '__main__':
         m.pop('rig', None); m.pop('lend', None)
         if m['id'] in R: m['rig'] = [c for c in R[m['id']][1] if c in F[c.split('_')[0]]]; m['lend'] = lends(m['id'])[2] if lends(m['id']) else []
     json.dump(cat, open(P, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':')); print(len(R), 'horses', len(F), 'sets', len(clips), 'clips', bad, 'failed', round(size / 1e6, 1), 'MB')
+    import turns; turns.main()
