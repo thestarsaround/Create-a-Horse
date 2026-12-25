@@ -103,11 +103,23 @@ const PROG = {
   seed: [UVV, H + `in vec3 P,N; in vec2 T; out uvec4 o; void main(){ o=uvec4(uvec2(gl_FragCoord.xy)+1u,0,1); }`],
   jump: [QUAD, H + `uniform usampler2D a; uniform int s; out uvec4 o;
    void main(){ ivec2 x=ivec2(gl_FragCoord.xy),z=textureSize(a,0); uvec4 b=texelFetch(a,x,0); float m=b.x>0u?length(vec2(b.xy)-1.-vec2(x)):1e9; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 y=x+ivec2(i,j)*s; if(y.x<0||y.y<0||y.x>=z.x||y.y>=z.y)continue; uvec4 c=texelFetch(a,y,0); if(c.x==0u)continue; float d=length(vec2(c.xy)-1.-vec2(x)); if(d<m){m=d;b=c;} } o=m<14.?b:uvec4(0); }`],
-  // add the stroke to the layer. tool 0 paint, 1 eraser, 2 soften
-  commit: [QUAD, H + `uniform sampler2D lay,st,soft; uniform usampler2D edge; uniform vec3 col; uniform sampler2D mk,sl; uniform float op,useEdge,mkOn,slOn; uniform int tool; out vec4 o;
-   void main(){ ivec2 x=ivec2(gl_FragCoord.xy); vec4 l=texelFetch(lay,x,0); float a; if(useEdge>.5){ uvec4 e=texelFetch(edge,x,0); a=e.x>0u?texelFetch(st,ivec2(e.xy)-1,0).r:0.; } else a=texelFetch(st,x,0).r; float in_=1.; if(mkOn!=0.){ float q=texelFetch(mk,x,0).r; in_=mkOn<0.?1.-q:q; } if(slOn>0.)in_*=texelFetch(sl,x,0).r; a*=in_*op;
-     if(tool==1){o=l*(1.-a);return;} vec3 c=col; if(tool==2){ vec2 t=1./vec2(textureSize(lay,0)),u=gl_FragCoord.xy*t; vec4 s=vec4(0); for(int i=0;i<16;i++){ float g=float(i)*2.4,r=sqrt(float(i)+.5)*2.2; s+=vec4(textureLod(soft,u+vec2(cos(g),sin(g))*r*t,1.5).rgb,1.);} c=s.rgb/s.a; a*=.7; }
+  // add the stroke to the layer. tool 0 paint, 1 eraser, 2 blend
+  commit: [QUAD, H + `uniform sampler2D lay,st,soft; uniform usampler2D edge; uniform vec3 col; uniform sampler2D mk,sl,mild; uniform float op,useEdge,mkOn,slOn,area; uniform int tool; out vec4 o;
+   void main(){ ivec2 x=ivec2(gl_FragCoord.xy),y=x; vec4 l=texelFetch(lay,x,0); float a; if(useEdge>.5){ uvec4 e=texelFetch(edge,x,0); if(e.x>0u)y=ivec2(e.xy)-1; a=e.x>0u?texelFetch(st,ivec2(e.xy)-1,0).r:0.; } else a=texelFetch(st,x,0).r; float in_=1.; if(mkOn!=0.){ float q=texelFetch(mk,x,0).r; in_=mkOn<0.?1.-q:q; } if(slOn>0.)in_*=texelFetch(sl,x,0).r; a*=in_*op;
+     if(tool==1){o=l*(1.-a);return;} vec3 c=col; if(tool==2){ vec4 m=texelFetch(mild,y,0); c=m.rgb; if(m.a<.5){ vec2 t=1./vec2(textureSize(lay,0)),u=gl_FragCoord.xy*t; vec4 s=vec4(0); for(int i=0;i<16;i++){ float g=float(i)*2.4,r=sqrt(float(i)+.5)*2.2; vec4 q=textureLod(soft,u+vec2(cos(g),sin(g))*r*t,1.5); s+=vec4(area>.5?q.aaa:q.rgb,1.);} c=s.rgb/s.a; }
+       if(area>.5){ vec3 k=l.a>.01?l.rgb/l.a:col; o=mix(l,vec4(k,1.)*c.r,a); return; } }
      o=vec4(c*a,a)+l*(1.-a); }`],
+  // blend: the colours are mixed on the horse itself, not on the flat picture, so they also run over seams and from strand to strand.
+  // softPos: where points of the picture lie on the horse and how much skin each stands for (off = moved out along the skin, so the two sides of an ear or a leg stay apart);
+  // softPut: these points gathered in a fine 3D grid (kept as slices side by side); softMix: the grid blurred along one axis; softGet: back onto the picture
+  softPos: [UVV, H + `in vec3 P,N; in vec2 T; uniform float off; out vec4 o; void main(){ vec3 a=dFdx(P),b=dFdy(P); o=vec4(P+normalize(N)*off,max(length(cross(a,b)),1e-9)); }`],
+  softPut: [`#version 300 es
+   precision highp float; precision highp int; uniform sampler2D pos,img; uniform vec3 lo; uniform float cell,lod,area,see; uniform ivec3 n; uniform int cols; uniform vec2 dim; flat out vec4 c;
+   void main(){ ivec2 z=textureSize(pos,0),x=ivec2(gl_VertexID%z.x,gl_VertexID/z.x); vec4 p=texelFetch(pos,x,0); gl_PointSize=1.; gl_Position=vec4(2,2,2,1); c=vec4(0); if(p.w<=0.)return; ivec3 g=clamp(ivec3(floor((p.xyz-lo)/cell)),ivec3(0),n-1); vec4 k=textureLod(img,(vec2(x)+.5)/vec2(z),lod); float w=min(p.w/(cell*cell),1.)*(see>.5?max(k.a*k.a,.0005):1.); c=vec4(area>.5?k.aaa:k.rgb,1.)*w; gl_Position=vec4((vec2(g.xy+ivec2(g.z%cols,g.z/cols)*n.xy)+.5)/dim*2.-1.,0,1); }`,
+   H + `flat in vec4 c; out vec4 o; void main(){ o=c; }`],
+  softMix: [QUAD, H + `uniform sampler2D a; uniform ivec3 n,ax; uniform int cols; uniform float s; out vec4 o; void main(){ ivec2 x=ivec2(gl_FragCoord.xy),t=x/n.xy; ivec3 g=ivec3(x-t*n.xy,t.x+t.y*cols); o=vec4(0); if(t.x>=cols||g.z>=n.z)return; for(int i=-5;i<=5;i++){ ivec3 q=g+ax*i; if(any(lessThan(q,ivec3(0)))||any(greaterThanEqual(q,n)))continue; o+=texelFetch(a,q.xy+ivec2(q.z%cols,q.z/cols)*n.xy,0)*exp(-.5*float(i*i)/(s*s)); } }`],
+  softGet: [UVV, H + `in vec3 P,N; in vec2 T; uniform sampler2D a; uniform vec3 lo; uniform ivec3 n; uniform int cols; uniform float cell,off; uniform vec2 dim; out vec4 o; vec4 at(vec2 p,int z){ return textureLod(a,(p+vec2(ivec2(z%cols,z/cols)*n.xy))/dim,0.); }
+   void main(){ vec3 g=(P+normalize(N)*off-lo)/cell; int z=int(floor(g.z-.5)); vec4 c=mix(at(g.xy,z),at(g.xy,z+1),fract(g.z-.5)); if(c.a<1e-5)discard; o=vec4(c.rgb/c.a,1.); }`],
   // morph, step 1: how far every point of the picture is dragged (in picture pixels), from a drag on the skin. c = where the pointer is now + size, v = how far it came
   // points that lie on several places of the horse get the middle of what those places say
   morph: [UVV, H + `in vec3 P,N; in vec2 T; uniform vec4 c; uniform vec3 v,q; uniform float sym,both; out vec4 o;
@@ -169,7 +181,7 @@ export class Engine {
     const gl = this.gl, p = this.prog(n); gl.useProgram(p.o); let unit = 0;
     for (const k in U) { const u = p.u[k], v = U[k]; if (!u) continue;
       switch (u.t) {
-        case gl.FLOAT: gl.uniform1f(u.l, v); break; case gl.INT: gl.uniform1i(u.l, v); break; case gl.FLOAT_VEC2: gl.uniform2fv(u.l, v); break; case gl.FLOAT_VEC3: gl.uniform3fv(u.l, v); break; case gl.FLOAT_VEC4: gl.uniform4fv(u.l, v); break;
+        case gl.FLOAT: gl.uniform1f(u.l, v); break; case gl.INT: gl.uniform1i(u.l, v); break; case gl.INT_VEC3: gl.uniform3iv(u.l, v); break; case gl.FLOAT_VEC2: gl.uniform2fv(u.l, v); break; case gl.FLOAT_VEC3: gl.uniform3fv(u.l, v); break; case gl.FLOAT_VEC4: gl.uniform4fv(u.l, v); break;
         case gl.FLOAT_MAT4: gl.uniformMatrix4fv(u.l, false, v); break; default: gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(u.l, unit++);
       } }
   }
@@ -246,13 +258,33 @@ export class Engine {
   // ---- strokes. o = {tool, color, op, hard, type, size, both, flat}
   begin(d, o) {
     const gl = this.gl; if (!d.layers.length) this.layer(d, 'Paint 1'); const l = d.layers[d.active]; this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); let soft = null;
-    if (o.tool === 2) { soft = this.temp(d.w, d.h, 'soft', 'RGBA8', true); this.pass('copy', {a: this.picture(d).t}, soft); this.mips(soft); }
-    return this.st = {d, l, o, pts: [], last: null, soft, x: this.tex(d.w, d.h), any: false, mask: this.inMask(d)};
+    if (o.tool === 2) soft = this.asSeen(d, l, l.x);
+    return this.st = {d, l, o, pts: [], last: null, went: 0, soft, x: this.tex(d.w, d.h), any: false, mask: this.inMask(d)};
+  }
+  // what gets blended: the coat as it looks now, or where the effect is
+  asSeen(d, l, x) { const t = this.temp(d.w, d.h, 'soft', 'RGBA8', true); this.pass('copy', {a: (l.fa ? x : this.picture(d)).t}, t); this.mips(t); return t; }
+  // blend, going on: every now and then what is blended so far becomes the new start, so going over a place again blends it more
+  further(s) {
+    let q = s.last, r = 0; for (const p of s.pts) { if (q) s.went += Math.hypot(...p.p.map((x, i) => x - q.p[i])); q = p; r = p.r; }
+    if (!s.mild) { s.went = 0; return this.blended(s, s.pts[0].r * (s.o.flat ? 5 : 1)); } if (s.went < r * 1.5) return; s.went = 0; const {d} = s, gl = this.gl;
+    if (!s.keep) s.keep = this.tex(d.w, d.h); this.pass('copy', {a: s.x.t}, s.keep); s.lay = s.keep; this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); this.asSeen(d, s.l, s.keep); this.blended(s, r * (s.o.flat ? 5 : 1));
+  }
+  // the whole picture blended, made before the brush uses it. r = brush size on the horse, how far it blends follows it and the strength
+  blended(s, r) {
+    const gl = this.gl, {d, l, o, soft} = s, L = this.live().filter(p => p.doc === d), M = this.scene.mesh, out = this.temp(d.w, d.h, 'mild', 'RGBA8'); this.into(out); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); s.mild = out; s.amount = 1; if (!L.length) return;
+    const want = Math.min(r * .42, .2) * o.op, B = M.boxOf(L), size = c => B.hi.map((x, i) => Math.ceil((x - B.lo[i] + 4 * 1.7 * c + 2.4 * 1.7 * c) / c) + 2); let cell = Math.max(want / 1.7, .004), n = size(cell); while (n[0] * n[1] * n[2] > 3e6) n = size(cell *= 1.08);
+    const reach = cell * 1.7, off = o.both ? 0 : reach * 1.2, lo = B.lo.map(x => x - reach * 3.2 - cell), cols = Math.max(1, Math.min(n[2], Math.round(Math.sqrt(n[0] * n[1] * n[2]) / n[0]))), dim = [cols * n[0], Math.ceil(n[2] / cols) * n[1]]; s.amount = Math.min(1, want / reach);
+    const k = Math.min(1, Math.sqrt(Math.max(6e4, Math.min(1e6, 400 / (cell * cell))) / (d.w * d.h))), w = Math.round(d.w * k), h = Math.round(d.h * k), pos = this.temp(w, h, 'softPos', 'RGBA32F'), zero = [0, 0, 0, 0]; let a = this.temp(...dim, 'softA', 'RGBA16F'), b = this.temp(...dim, 'softB', 'RGBA16F');
+    for (const x of [a, b]) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, x.t); for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR); }
+    const U = {lo, cell, n, cols, dim, off}; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); this.into(pos); gl.clearBufferfv(gl.COLOR, 0, zero); this.use('softPos', U); this.draw(L);
+    this.into(a); gl.clearBufferfv(gl.COLOR, 0, zero); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(this.vao0); this.use('softPut', {...U, pos: pos.t, img: soft.t, lod: Math.max(0, -Math.log2(k)), area: l.fa ? 1 : 0, see: !l.fa && L.some(p => p.cut) ? 1 : 0}); gl.drawArrays(gl.POINTS, 0, w * h); gl.disable(gl.BLEND);
+    for (const ax of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) { this.pass('softMix', {...U, a: a.t, ax, s: 1.7}, b); [a, b] = [b, a]; }
+    this.into(out); this.use('softGet', {...U, a: a.t}); this.draw(L);
   }
   add(p) { this.st.pts.push(p); this.dirty = true; }
   cut() { if (this.st) { this.flush(); this.st.last = null; } }          // the pointer left the horse: start a new piece of the same stroke
   flush() {
-    const s = this.st; if (!s || !s.pts.length) return; if (s.morph) return this.flushMorph(); if (s.o.tip) return this.flushTips(); const gl = this.gl, {d, o} = s, Q = s.last ? [s.last, ...s.pts] : s.pts; s.last = s.pts[s.pts.length - 1]; s.pts = []; s.any = true;
+    const s = this.st; if (!s || !s.pts.length) return; if (s.morph) return this.flushMorph(); if (s.soft) this.further(s); if (s.o.tip) return this.flushTips(); const gl = this.gl, {d, o} = s, Q = s.last ? [s.last, ...s.pts] : s.pts; s.last = s.pts[s.pts.length - 1]; s.pts = []; s.any = true;
     this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST);
     for (let i = 0; i < Q.length; i += 23) {
       const part = Q.slice(i, i + 24); if (i && part.length < 2) break; const p = new Float32Array(96), q = new Float32Array(72); part.forEach((x, j) => { p.set([...x.p, x.r], j * 4); q.set(x.n || [0, 1, 0], j * 3); });
@@ -263,7 +295,7 @@ export class Engine {
   }
   applyStroke() {
     const s = this.st, {d, o} = s; const edge = o.flat ? this.none || (this.none = this.tex(1, 1, 'RGBA16UI')) : this.edges(d);
-    this.pass('commit', {lay: s.l.x.t, st: this.temp(d.w, d.h, 'stroke', 'R8').t, soft: (s.soft || s.l.x).t, edge: edge.t, col: o.color, op: o.op, useEdge: o.flat ? 0 : 1, tool: o.tool, ...s.mask, ...this.selView(d)}, s.x); this.compose(d, {l: s.l, x: s.x});
+    this.pass('commit', {lay: (s.lay || s.l.x).t, st: this.temp(d.w, d.h, 'stroke', 'R8').t, soft: (s.soft || s.l.x).t, edge: edge.t, mild: (s.mild || this.blank()).t, area: s.l.fa ? 1 : 0, col: o.color, op: s.mild ? s.amount : o.op, useEdge: o.flat ? 0 : 1, tool: o.tool, ...s.mask, ...this.selView(d)}, s.x); this.compose(d, {l: s.l, x: s.x});
   }
   // ---- morph: drags the coat and everything painted on it. o = {both, flat}; add({p: here, v: how far it came, n, r})
   beginMorph(d, o) { return this.st = {d, o, morph: true, pts: [], any: false, mask: this.inMask(d), L: [...d.layers], old: [d.base, ...d.layers.map(l => l.x)]}; }
@@ -352,7 +384,7 @@ export class Engine {
     const gl = this.gl, src = this.temp(d.w, d.h, 'soft', 'RGBA8', true); this.pass('copy', {a: this.picture(d).t}, src); this.begin(d, {...o, tool: 0, flat: false});
     this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); this.use('fill', {img: src.t, ref: rgb, tol, size: o.size, type: o.type}); this.draw(this.live().filter(x => x.doc === d)); this.st.any = true; this.applyStroke(); return this.end();
   }
-  end() { const s = this.st; if (!s) return null; if (s.morph) return this.endMorph(); this.flush(); this.st = null; if (!s.any) { this.free(s.x); return null; } const old = s.l.x; s.l.x = s.x; s.d.painted = true; return {d: s.d, l: s.l, old}; }   // returns what undo needs
+  end() { const s = this.st; if (!s) return null; if (s.morph) return this.endMorph(); this.flush(); this.st = null; this.free(s.keep); if (!s.any) { this.free(s.x); return null; } const old = s.l.x; s.l.x = s.x; s.d.painted = true; return {d: s.d, l: s.l, old}; }   // returns what undo needs
   pixel(d, u, v) { const gl = this.gl, x = this.picture(d), o = new Uint8Array(4), w = t => Math.min(Math.max(t - Math.floor(t), 0), .99999); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.readPixels(Math.floor(w(u) * x.w), Math.floor(w(v) * x.h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); return o; }
   // ---- camera and what is under the pointer
   mats(w, h) { const c = this.cam, e = [c.at[0] + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw), c.at[1] + c.dist * Math.sin(c.pitch), c.at[2] - c.dist * Math.cos(c.pitch) * Math.cos(c.yaw)]; const vp = mul(persp(.55, w / h, c.dist / 60 + .02, c.dist * 4 + 12), look(e, c.at)); return {eye: e, vp: this.mirror ? mul(new Float32Array([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), vp) : vp}; }

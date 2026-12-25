@@ -209,6 +209,10 @@ class Web(BaseHTTPRequestHandler):
                 return self.reply(200)
             if u.path == '/restart':           # the new version, now: closes like the x does, asking about unsaved work
                 from window import MAIN; import ctypes; STATE['restart'] = True; ctypes.windll.user32.PostMessageW(MAIN[0], 0x10, 0, 0); return self.reply(200)
+            if u.path == '/plain':             # the graphics card keeps failing: start again without it, until the next version
+                from window import MAIN
+                if STATE.get('plain') or not MAIN[0] or not FROZEN: return self.reply(409)
+                settings_put({'gfx': json.dumps(update.NAME)}); import ctypes; STATE['unsaved'] = False; STATE['restart'] = True; ctypes.windll.user32.PostMessageW(MAIN[0], 0x10, 0, 0); return self.reply(200)
             if u.path == '/unsaved': STATE['unsaved'] = q.get('v') == '1'; return self.reply(200)
             if u.path == '/win':
                 if INGAME[0]: INGAME[0].ask(q.get('do'), int(q.get('x', 0)), int(q.get('y', 0)))
@@ -321,6 +325,8 @@ def main():
     threading.Thread(target=s.serve_forever, daemon=True).start(); url = 'http://127.0.0.1:%d/' % s.server_port
     run = next((a[6:] for a in sys.argv if a.startswith('--run=')), None) if DEV else None
     from window import open_window
+    STATE['plain'] = SET['v'].get('gfx') == json.dumps(update.NAME)       # draw without the graphics card, because it failed before
+    os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--disable-domain-blocking-for-3d-apis' + (' --use-angle=d3d11-warp' if STATE['plain'] else '')
     def chosen(client):                        # the game that is running is the one horses go into
         if SET['v'].get('game') != client: settings_put({'game': client})
     INGAME[0] = ingame.InGame(sale.known_games, lambda: SET['v'].get('ingame') != 'false', chosen)

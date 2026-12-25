@@ -1,5 +1,6 @@
 // Create a Horse - presets, tools, layers, import and export
 import {Engine, BLENDS} from './engine.js';
+import {engineOn, lost} from './gfx.js';
 import {LAYOUT} from './unfold.js';
 import {onePiece, split, widthOf} from './split.js';
 import {glb} from './rig.js';
@@ -7,15 +8,15 @@ import {models, hasHair, takesHair, bodyId, dressed} from './mix.js';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (t, o = {}, ...k) => { const e = document.createElement(t); for (const n in o) if (n.startsWith('on')) e[n] = o[n]; else if (n in e && n !== 'list') e[n] = o[n]; else e.setAttribute(n, o[n]); e.append(...k.filter(x => x != null)); return e; };
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.innerHTML = `<use href="#i-${n}"/>`; return s; };
-let tt; function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => e.className = '', bad ? 6000 : 2800); }
-const fail = e => { console.error(e); toast(e.message || String(e), true); };
+let tt; function toast(t, bad, ms) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => e.className = '', ms || (bad ? 6000 : 2800)); }
+const fail = e => { console.error(e); if (!lost()) toast(e.message || String(e), true); };
 const store = {get(k, d) { try { return JSON.parse(localStorage['cah.' + k]) ?? d; } catch { return d; } }, set(k, v) { const s = JSON.stringify(v); try { localStorage['cah.' + k] = s; } catch {} if (s !== undefined) { toKeep[k] = s; clearTimeout(keepT); keepT = setTimeout(keepNow, 150); } }};
 // settings also go to a file straight away, so they are there again after closing
 let toKeep = {}, keepT; const keepNow = () => { clearTimeout(keepT); if (!Object.keys(toKeep).length) return; const b = JSON.stringify(toKeep); toKeep = {}; return fetch('set', {method: 'POST', body: b, keepalive: b.length < 60000}).catch(() => {}); }; addEventListener('pagehide', keepNow);
 let busyN = 0; async function busy(p) { busyN++; const t = setTimeout(() => $('#busy').hidden = false, 150); try { return await p; } finally { clearTimeout(t); if (!--busyN) $('#busy').hidden = true; } }
 async function post(path, body) { const r = await fetch(path, {method: 'POST', body}); if (!r.ok) throw new Error(await r.text() || 'Something went wrong.'); return r; }
 
-const eng = new Engine($('#view')), cat = await (await fetch('pics/catalogue.json')).json(), MODEL = models([...cat.models, ...(cat.old || [])]);
+const eng = engineOn($('#view'), toast, () => { try { dirty = false; } catch {} }), cat = await (await fetch('pics/catalogue.json')).json(), MODEL = models([...cat.models, ...(cat.old || [])]);
 for (const m of Object.values(MODEL)) { m.B = Object.fromEntries(m.body.map(e => [e.t, e])); m.H = Object.fromEntries(m.hair.map(e => [e.t, e])); m.W = Object.fromEntries(m.whole.map(e => [e.k, e])); }
 
 // a blank horse at the start of every group of models: the group's first ordinary horse (picture 01, never a magic one), all in white
@@ -75,7 +76,7 @@ function fxAddUI() {
       el('button', {className: 'fxpaint', title: 'Paint where the effect shows, with any brush. The eraser takes it away. Delete the "Effect area" layer to have it on the whole ' + (k === 'body' ? 'coat' : 'mane') + ' again.', textContent: d.layers.some(l => l.fa) ? 'Paint more' : 'Paint it on', onclick: e => { e.preventDefault(); paintFx(d); }})) : null); }));
 }
 function recolourFx(d) { const fo = d.fx, fm = d.fxMine; d.fx = {...d.fx, c: [...color]}; d.fxMine = true; d.painted = true; push({k: 'fx', d, fo, fm}); lod = d; refresh(); toast('The effect now has your colour'); }
-function paintFx(d) { lod = d; const i = d.layers.findIndex(l => l.fa); if (i >= 0) { d.active = i; d.layers[i].on = true; } else { if (d.layers.length >= 12) return toast('12 layers is the most one texture can have', true); layered(d => { const l = eng.layer(d, 'Effect area'); l.fa = true; }); toast('Paint where the effect should show. The pink shows where it is.'); } if (!['brush', 'fill'].includes(opt.tool)) tool('brush'); refresh();
+function paintFx(d) { lod = d; const i = d.layers.findIndex(l => l.fa); if (i >= 0) { d.active = i; d.layers[i].on = true; } else { if (d.layers.length >= 12) return toast('12 layers is the most one texture can have', true); layered(d => { const l = eng.layer(d, 'Effect area'); l.fa = true; }); toast('Paint where the effect should show. The pink shows where it is.'); } if (!(i >= 0 ? ['brush', 'fill', 'soft'] : ['brush', 'fill']).includes(opt.tool)) tool('brush'); refresh();
 }
 function setFx(d, v, game) { const fo = d.fx, fm = d.fxMine; if (v === 'game') { d.fx = game; d.fxMine = false; } else { d.fx = v ? {...JSON.parse(JSON.stringify(v)), c: [...color]} : null; d.fxMine = true; d.painted = true; } if (d.fx && d.fx.x) fxPic(d.fx.x); if (d.fx && eng.fxOn[d.fx.k] === false) { eng.fxOn[d.fx.k] = true; store.set('fx2', eng.fxOn); } push({k: 'fx', d, fo, fm}); lod = d; refresh(); }
 let camHome = '';   // the view a newly opened horse starts with
@@ -297,7 +298,7 @@ $('#screenPick').onclick = async () => { if (!window.EyeDropper) return tool('pi
 // ---------- tools
 const opt = Object.assign({tool: 'brush', size: 52, hard: 55, op: 100, tol: 35, type: 0, grain: 100, sym: false, ang: 0, rnd: null, kind: 'round', brush: '', stamp: ''}, store.get('opt', {})), TYPES = ['Smooth', 'Fur', 'Flecks', 'Dapples', 'Patches'];
 const radius = () => .004 * Math.pow(130, (opt.size - 1) / 99);
-function tool(t) { if (t === 'turn') t = 'move'; if (t !== 'lasso') dropLine(); opt.tool = t; $$('#tools button[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t)); $('#rSize').hidden = t === 'fill' || t === 'lasso'; if (t === 'pick' && !$('#screenPick').hidden) $('#screenPick').setAttribute('aria-pressed', true); else $('#screenPick').removeAttribute('aria-pressed'); $('#rTol').hidden = t !== 'fill'; tipUI(); $('#cBrush h3').textContent = {brush: 'Brush', eraser: 'Eraser', soft: 'Soften', morph: 'Morph', fill: 'Fill', lasso: 'Lasso'}[t] || 'Brush'; $('#view').style.cursor = t === 'pick' || t === 'lasso' ? 'crosshair' : t === 'move' ? 'grab' : 'default'; eng.ring = null; eng.dirty = true; store.set('opt', opt); }
+function tool(t) { if (t === 'turn') t = 'move'; if (t !== 'lasso') dropLine(); opt.tool = t; $$('#tools button[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t)); $('#rSize').hidden = t === 'fill' || t === 'lasso'; if (t === 'pick' && !$('#screenPick').hidden) $('#screenPick').setAttribute('aria-pressed', true); else $('#screenPick').removeAttribute('aria-pressed'); $('#rTol').hidden = t !== 'fill'; tipUI(); $('#cBrush h3').textContent = {brush: 'Brush', eraser: 'Eraser', soft: 'Blend', morph: 'Morph', fill: 'Fill', lasso: 'Lasso'}[t] || 'Brush'; $('#view').style.cursor = t === 'pick' || t === 'lasso' ? 'crosshair' : t === 'move' ? 'grab' : 'default'; eng.ring = null; eng.dirty = true; store.set('opt', opt); }
 $$('#tools button[data-tool]').forEach(b => b.onclick = () => tool(b.dataset.tool));
 function slider(id, k, f = x => x) { const i = $(id), o = i.nextElementSibling; i.value = opt[k]; o.textContent = f(opt[k]); i.oninput = () => { opt[k] = +i.value; o.textContent = f(opt[k]); store.set('opt', opt); }; return i; }
 slider('#size', 'size'); slider('#hard', 'hard'); slider('#op', 'op', x => x + '%'); slider('#tol', 'tol'); slider('#grain', 'grain', x => (x / 100).toFixed(1)); slider('#ang', 'ang', x => x + '°');
@@ -650,6 +651,5 @@ const askWin = (what, q = '') => fetch(`win?do=${what}${q}`, {method: 'POST'}).c
   $('#newNo').onclick = () => { box.hidden = true; }; $('#newGo').onclick = () => { fetch('restart', {method: 'POST'}).catch(() => 0); }; }
 // ---------- start
 window.CAH = {sell, paint, win: winState, get sale() { return sale; }, askWin, takeHair, hairCards, openTab, hasHair, splitter: {onePiece, split, widthOf}, mesh, library, loadMine, get mineList() { return MINE_L; }, openMine, dupMine, horseBlob, horseZip, model3d, pictureOf, setFx, fxChoices, coat, kindOf, eng, cat, MODEL, fromWhole, show, take, change, partsOn, docOf, importFiles, put, encode, pixels, objZip, active, saveP, openP, undo, redo, gc, opt, get cur() { return cur; }, get lod() { return lod; }, setSten, pickTip, SET, tool, lassoed, copySel, pasteSel, land, landSame, cards, oneSided, get clip() { return clip; }, get float() { return float; }, get line() { return line; }, NOSTEN, order, sortBy};
-Object.assign(eng.fxOn, {glow: false}, store.get('fx2', {})); delete eng.fxOn.gloss; setColor(store.get('color', [.42, .23, .13])); tool(opt.tool === 'pick' ? 'brush' : opt.tool); const loop = () => { try { if (!(sale && !sale.hidden) && win.state !== 'bubble') eng.render(); } catch (e) { fail(e); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
-V.addEventListener('webglcontextlost', () => toast('The graphics card stopped responding. Please restart the app.', true));
+Object.assign(eng.fxOn, {glow: false}, store.get('fx2', {})); delete eng.fxOn.gloss; setColor(store.get('color', [.42, .23, .13])); tool(opt.tool === 'pick' ? 'brush' : opt.tool); const loop = () => { try { if (!lost() && !(sale && !sale.hidden) && win.state !== 'bubble') eng.render(); } catch (e) { fail(e); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 if (!new URLSearchParams(location.search).has('bare')) { const m = MODEL[store.get('last', 'gh22')] || MODEL.gh22 || cat.models[0]; try { await show(fromWhole(m, m.whole[0])); } catch (e) { fail(e); } list(); }
