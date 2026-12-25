@@ -245,16 +245,21 @@ class Model:
         m = mul(mul(inv(mat(q, t)), w), inv(G[j])); x = Bone(); x.name = 'PlayerSeat'; x.old = '-'; x.parent = j; x.t = tuple(m[12:15]); x.q = tuple(quat(m)); x.s = (1, 1, 1); x.g = mul(mat(x.q, x.t), s.bones[j].g); x.ibm = inv(x.g); s.bones.append(x)
         s.seat = {**s.seat, 'PlayerPosition': ['PlayerSeat', t, q]}
 
+    def lower(s, k):                           # does the rider use the clip for small horses here? low can also be 'left': only on that side
+        return bool(s.low) and not (s.low == 'left' and k.endswith('right'))
+
+    def feet(s, k): return 1.73 if s.low == 'left' and k == 'dismountright' else FEET[k][s.lower(k)]      # 2016's small horses, usual clip: as close to the ground as with the ones for small horses
+
     def reach(s):
         """the rider's clips are made for one height of horse: on smaller ones his feet began and ended under the ground (and the game threw him into the air), on bigger ones above it
         -> {clip: how much higher his place has to be at that moment}"""
         o = (s.seat or {}).get('PlayerPosition'); at = {b.name: i for i, b in enumerate(s.bones)}; out = {}
         for c in s.clips() if o and o[0] in at else ():
             k = c.lower().split('_', 1)[-1].replace('_', '')
-            if k in FEET: G = s.poses(c, (0 if k[0] == 'm' else 1,))[0]; y = mul(mat(o[2], o[1]), G[at[o[0]]])[13] * s.size; out[k] = FEET[k][bool(s.low)] - y + (LOWER / 2 if k[0] == 'm' else LOWER + .02 + getattr(s, 'deep', 0))
+            if k in FEET: G = s.poses(c, (0 if k[0] == 'm' else 1,))[0]; y = mul(mat(o[2], o[1]), G[at[o[0]]])[13] * s.size; out[k] = s.feet(k) - y + (LOWER / 2 if k[0] == 'm' else LOWER + .02 + getattr(s, 'deep', 0))
         for k in FEET:                         # animations for one side only (bouncy horse, gh30): the other side uses the same one
             t = k[:-5] if k.endswith('right') else k + 'right'
-            if k not in out and t in out: out[k] = out[t] + FEET[k][bool(s.low)] - FEET[t][bool(s.low)]
+            if k not in out and t in out: out[k] = out[t] + s.feet(k) - s.feet(t)
         return out
 
     def lands(s, low):
@@ -264,7 +269,9 @@ class Model:
     def lifted(s, clip, k, times, dur):             # the rider's place in its bone's own terms along such a clip: on the ground beside the horse, then as always
         o = s.seat['PlayerPosition']; j = next(i for i, b in enumerate(s.bones) if b.name == o[0]); p = s.bones[j].parent; h = s.reach().get(k, 0) / s.size; out = []
         for t, G in zip(times, s.poses(clip, times)):
-            f = t * dur / DOWN if k[0] == 'm' else 1 - t * dur / DOWN; f = max(0, min(1, (f - .2) / .4 if k[0] == 'm' else (f - (.5 if getattr(s, 'soon', False) else .08)) / .42)); w = 1 - f * f * (3 - 2 * f); m = list(G[j]); m[13] += h * w; out.append(tuple(mul(m, inv(G[p]))[12:15]))
+            if h > 0 and getattr(s, 'soon', False) == 'touch':      # 2016: her feet come down after a second already, and leave the ground after .6: she has to be high enough by then, else they go into the ground
+                f = max(0, min(1, (t * dur - .62) / .48 if k[0] == 'm' else 1 - (t * dur - .45) / .5)); m = list(G[j]); m[13] += h * (1 - f * f * (3 - 2 * f)); out.append(tuple(mul(m, inv(G[p]))[12:15])); continue
+            f = t * dur / DOWN if k[0] == 'm' else 1 - t * dur / DOWN; f = max(0, min(1, (f - .2) / .4 if k[0] == 'm' else (f - (.5 if getattr(s, 'soon', False) is True else .08)) / .42)); w = 1 - f * f * (3 - 2 * f); m = list(G[j]); m[13] += h * w; out.append(tuple(mul(m, inv(G[p]))[12:15]))
         return out
 
     def hang(s, rows):

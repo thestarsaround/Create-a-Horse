@@ -17,6 +17,7 @@ OURS = 'PlaceAHorse'                           # folder in the game's folder: wh
 
 
 DEEP = 1000.0
+# 2016 reads the second of a breed's four clips for getting on AND off on the right side (its own horses name none, so nobody noticed): there only the left side can have the clips for small horses
 CLIPS = set(models.CLIMB) | {'HorseMount', 'HorseMountRight', 'HorseDismount', 'HorseDismountRight'}      # the rider's clips stand behind a pony's sale (2014, 2015) or breed: with the numbers before them they look like an object of their own
 
 
@@ -198,7 +199,7 @@ class OldGame(Game):
     def read_again(s):
         P = s.packs; s.raw = {f: P.read(f) for f in set(s.lists.values())}; s.obj = {f: objects(d) for f, d in s.raw.items()}; ends = {f: [o[0] for o in L[1:]] + [len(s.raw[f])] for f, L in s.obj.items()}
         h, it = s.lists['horses'], s.lists['items']; d = s.raw[h]; pick = lambda f, c: [(o, e) for o, e in zip(s.obj[f], ends[f]) if o[2] == c]
-        B = pick(h, BREED); B = B if len(B) > 20 else []; s.year = 2017 if B and h != it else 2016 if B else 2014; s.climbs = s.year > 2015; s.upper = False
+        B = pick(h, BREED); B = B if len(B) > 20 else []; s.year = 2017 if B and h != it else 2016 if B else 2014; s.climbs = 'left' if s.year == 2016 else s.year > 2015; s.upper = False
         s.sales = []
         for o, e in pick(h, SALE):
             try: s.sales.append(Sale(d, o, e, s.year))
@@ -267,7 +268,7 @@ class OldGame(Game):
                 if not own and U('<I', r, a)[0] == 4:
                     e = a + 4
                     for _ in range(4): e += 4 + U('<H', r, e)[0]
-                    r = r[:a + 4] + b''.join(put(x if models.Model(lib, m).small() else '') for x in models.CLIMB) + r[e:]
+                    r = r[:a + 4] + b''.join(put(x if models.Model(lib, m).small() and not (s.year == 2016 and 'Right' in x) else '') for x in models.CLIMB) + r[e:]
                 new[H].append(r[:8] + struct.pack('<I', breed) + put('PlacedBreed%d' % n, T[0][3]) + r[T[0][1]:T[1][0]] + put(key, T[1][3]) + r[T[1][1]:T[2][0]] + put(model + '.pxo', T[2][3]) + (r[T[2][1]:] if b else struct.pack('<I', 1 if p['new'].get('cold') else 0) + r[T[2][1] + 4:]))
             else: breed = key
             if own: look = {k: (i, s.things[i].d) for k, i in own['items'].items() if i in s.things}
