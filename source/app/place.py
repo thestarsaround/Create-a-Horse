@@ -8,7 +8,7 @@ from packs import MARK, Packs
 from scene import Scene
 
 FOLDER = 'PlaceAHorse'
-SHAPE = 'shape30.bin'          # the number goes up whenever horses are built another way: 'repair' makes the older ones anew
+SHAPE = 'shape31.bin'          # the number goes up whenever horses are built another way: 'repair' makes the older ones anew
 PARKED = (0.0, -3000.0, 0.0)                   # where a horse waits in games that can be changed while they run
 KINDS = {0x110: '2014', 0x118: '2015', 0x115: '2015', 0x11E: '2016', 0x148: '2017 (early)', 0x15A: '2017 (late)'}
 YEARS = {51: '2018', 59: '2019', 83: '2020', 98: '2021', 120: '2023', 157: '2025', 176: '2026'}      # number of breeds in the versions known so far
