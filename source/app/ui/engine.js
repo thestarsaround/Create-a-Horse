@@ -80,6 +80,12 @@ const PROG = {
   half: [QUAD, H + `uniform sampler2D a,b; uniform float f; uniform vec2 dim; out vec4 o; void main(){ vec2 t=gl_FragCoord.xy/dim; o=t.x*f<1.?textureLod(a,vec2(t.x*f,t.y),0.):textureLod(b,t,0.); }`],
   // the blank horse: all white, see-through parts stay see-through
   white: [QUAD, H + `uniform sampler2D a; out vec4 o; void main(){ o=vec4(1,1,1,texelFetch(a,ivec2(gl_FragCoord.xy),0).a); }`],
+  // a picture lying on the horse. front: what is in front, seen along the way the picture looks; decal: the picture, put onto the texture of the horse below it
+  front: [MESHV, H + `in vec3 P,N; in vec2 T; uniform sampler2D map; uniform float cut; out vec4 o; void main(){ if(cut>.5&&textureLod(map,T,0.).a<.4)discard; o=vec4(P,1); }`],
+  decal: [UVV, H + `in vec3 P,N; in vec2 T; uniform mat4 vp; uniform sampler2D img,pos; uniform vec3 c,ax,ay,z; uniform vec2 size; uniform float lim,deep,two; out vec4 o;
+   void main(){ float f=dot(normalize(N),z); if(two>.5)f=1.; if(f<.17)discard; vec3 q=P-c; vec2 t=vec2(dot(q,ax),-dot(q,ay))/size+.5,gx=dFdx(t),gy=dFdy(t),e=max(fwidth(t),vec2(1e-6)),k=clamp((.5-abs(t-.5))/e+.5,0.,1.); if(k.x*k.y<=0.||abs(dot(q,z))>deep)discard;
+     ivec2 n=textureSize(pos,0),x=ivec2(((vp*vec4(P,1)).xy*.5+.5)*vec2(n)); float d=1e9; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec4 a=texelFetch(pos,clamp(x+ivec2(i,j),ivec2(0),n-1),0); if(a.w>0.)d=min(d,length(a.xyz-P)); } if(d>lim/f)discard;
+     vec4 v=textureGrad(img,t,gx,gy)*k.x*k.y*smoothstep(.17,.32,f); if(v.a<=0.)discard; o=v; }`],
   // copy and paste. cutout: the picture inside the selection; seen: that as it looks on the horse from here; land: a copied piece lying over the view, put onto the picture of the horse below it
   cutout: [QUAD, H + `uniform sampler2D a,sl; uniform float al; out vec4 o; void main(){ ivec2 x=ivec2(gl_FragCoord.xy); vec4 c=texelFetch(a,x,0); float q=texelFetch(sl,x,0).r*(al>.5?c.a:1.); o=vec4(c.rgb*q,q); }`],
   seen: [MESHV, H + `in vec3 P,N; in vec2 T; uniform sampler2D map,cp; uniform float cut; out vec4 o; void main(){ float a=1.; if(cut>.5){ float q=min(texture(map,T).a,textureLod(map,T,0.).a); a=clamp((q-.42)/max(fwidth(q),.0001)+.5,0.,1.); if(q<.3)discard; } o=texture(cp,T)*a; }`],
@@ -257,7 +263,7 @@ export class Engine {
   both2() { return this.sym ? 1 : 0; }
   // ---- strokes. o = {tool, color, op, hard, type, size, both, flat}
   begin(d, o) {
-    const gl = this.gl; if (!d.layers.length) this.layer(d, 'Paint 1'); const l = d.layers[d.active]; this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); let soft = null;
+    const gl = this.gl; if (!d.layers.length || d.layers[d.active].pic) this.layer(d, 'Paint ' + (d.layers.length + 1)); const l = d.layers[d.active]; this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); let soft = null;
     if (o.tool === 2) soft = this.asSeen(d, l, l.x);
     return this.st = {d, l, o, pts: [], last: null, went: 0, soft, x: this.tex(d.w, d.h), any: false, mask: this.inMask(d)};
   }
@@ -370,6 +376,30 @@ export class Engine {
     const keep = this.show; this.show = {body: keep.body && kinds.includes('body'), hair: keep.hair && kinds.includes('hair')}; this.stale = true;   // the mane does not hide the coat below it
     try { const H = this.probe(), m = this.mats(H.w, H.h); for (const d of new Set(this.live().filter(p => !p.glow).map(p => p.doc))) { const t = this.temp(d.w, d.h, 'land', 'RGBA8'), x = this.tex(d.w, d.h), e = this.edges(d); this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); this.use('land', {vp: m.vp, img: img.t, pos: this.pb.A.t, scr: [H.w, H.h], mx, my, sym: this.both2(), lim: .012 + this.cam.dist * .56 / H.h * 4}); this.draw(this.live().filter(p => p.doc === d)); this.pass('spreadAll', {a: t.t, edge: e.t}, x); out.push([d, x]); } } finally { this.show = keep; this.stale = this.dirty = true; } return out;
   }
+  // ---- picture layers. img = {w, h, px: colours already multiplied by how much they cover}; at = where it lies: c middle, x y z the way it looks, s its longer side, a turned by, f -1 flipped
+  picAxes(at) { const c = Math.cos(at.a), s = Math.sin(at.a); return {ax: at.x.map((v, i) => (v * c - at.y[i] * s) * at.f), ay: at.x.map((v, i) => v * s + at.y[i] * c)}; }
+  picSize(img, at) { const k = at.s / Math.max(img.w, img.h); return [img.w * k, img.h * k]; }
+  picTex(img) {
+    this.pics ||= new Map(); let x = this.pics.get(img); if (x) return x; const gl = this.gl; if (this.pics.size > 5) { const [k, o] = this.pics.entries().next().value; this.free(o); this.pics.delete(k); }
+    x = this.upload(img.px, img.w, img.h); for (const t of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, t, gl.CLAMP_TO_EDGE); this.pics.set(img, x); return x;
+  }
+  // puts the picture of such a layer where it belongs now. The mane does not hide the coat below it, nor the other way round
+  decal(d, l) {
+    const keep = this.show; this.show = {body: true, hair: true}; try {
+      const mine = this.live().filter(p => p.doc === d && !p.glow); if (!mine.length) return false; const gl = this.gl, {img, at} = l.pic, N = 1024, size = this.picSize(img, at), R = Math.hypot(...size) * .505, {x, y, z, c} = at, far = 20, tex = this.picTex(img), edge = this.edges(d);
+      const vp = new Float32Array([x[0] / R, y[0] / R, -z[0] / far, 0, x[1] / R, y[1] / R, -z[1] / far, 0, x[2] / R, y[2] / R, -z[2] / far, 0, -dot(c, x) / R, -dot(c, y) / R, dot(c, z) / far, 1]);
+      const pos = this.temp(N, N, 'front', 'RGBA32F'); if (!pos.z) { pos.z = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, pos.z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, N, N); gl.bindFramebuffer(gl.FRAMEBUFFER, pos.f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pos.z); }
+      this.into(pos); gl.depthMask(true); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); for (const p of this.live()) if (p.kind === mine[0].kind && !p.glow) { this.use('front', {vp, map: p.doc.base.t, cut: p.cut ? 1 : 0}); this.draw([p]); }
+      const t = this.temp(d.w, d.h, 'land', 'RGBA8'); this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.DEPTH_TEST); this.use('decal', {vp, img: tex.t, pos: pos.t, c, z, ...this.picAxes(at), size, two: mine[0].kind === 'hair' ? 1 : 0, lim: .012 + R * 8 / N, deep: .15 + at.s * .5}); this.draw(mine); this.pass('spreadAll', {a: t.t, edge: edge.t}, l.x); l.shown = l.pic; return true;
+    } finally { this.show = keep; this.dirty = true; }
+  }
+  // what is under this point of the view, looking only at the coat or only at the hair
+  pickOn(kind, x, y) {
+    const keep = [this.show, this.hit, this.stale], k = JSON.stringify([kind, this.cam, !!this.mirror, this.canvas.clientWidth, this.canvas.clientHeight]); this.show = {body: kind === 'body', hair: kind === 'hair'};
+    try { if (!this.only || this.only.k !== k || this.only.s !== this.scene) { this.stale = true; this.only = {k, s: this.scene, hit: this.probe()}; keep[2] = true; } this.hit = this.only.hit; this.stale = false; return this.hit && this.pick(x, y); } finally { [this.show, this.hit, this.stale] = keep; }
+  }
+  // a point of the horse's world -> the view, and how big one pixel is there
+  onView(p) { const w = this.canvas.clientWidth, h = this.canvas.clientHeight, m = this.mats(w, h).vp, q = [0, 1, 3].map(i => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]); return [(q[0] / q[2] * .5 + .5) * w, (.5 - q[1] / q[2] * .5) * h, q[2] * 2 * Math.tan(.275) / h]; }
   scaled(x, w, h) { const o = this.tex(w, h); this.pass('scaled', {a: x.t, dim: [w, h]}, o); return o; }
   clear(x) { const p = this.read(x); for (let i = 3; i < p.length; i += 4) if (p[i]) return false; return true; }
   empty(x) { const p = this.read(x); for (let i = 0; i < p.length; i += 4) if (p[i]) return false; return true; }   // nothing of this picture is selected
