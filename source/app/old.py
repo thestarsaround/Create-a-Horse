@@ -5,7 +5,7 @@
 #   2017       HorseManager.pxo, PlayerItemManager.pxo      as 2016, and horses with a magic form
 # New objects go to the end of a file (the parents are given by number, so nothing else has to change).
 import json, os, re, shutil, struct, zlib, time
-import fit, models, pictures, servers, table, texts
+import fit, models, pictures, servers, spacekey, table, texts
 from horses import numbers, B_KEY, ITEM, PONY, SALE, SCENE_OF, SHOWN, STATS, WHOLE, EVENT, PLAN, Game, base, seek
 from packs import MARK
 from scene import Scene
@@ -68,6 +68,8 @@ class Files:
         with open(p, 'rb') as h: return h.read()
 
     def write(s, files, mark=None):            # our files are exactly these; none: everything as it was
+        space = any(k.lower().endswith('.pxo') and any(JUMP in t for *_, t, _ in hidden_in(d, TRICK)) for k, d in files.items() if len(d) < 1 << 24)
+        if not space: spacekey.put(s.client, False)      # (first: with the program changed and the script gone, a standing horse would say that it cannot jump)
         o = os.path.join(s.keep, 'original'); files = {k: v for k, v in files.items() if k != MARK}; low = {k.lower() for k in files}
         for f in s.mine.get('files', []):
             p = s.at(f)
@@ -85,6 +87,7 @@ class Files:
         s.mine['files'] = sorted(files); s._note(); s._lists(files)
         if not files: shutil.rmtree(s.keep); s.mine, s.had, s.own = {}, {}, None
         else: s.own = 1
+        if space: spacekey.put(s.client, True)
 
     def _note(s):
         with open(os.path.join(s.keep, MARK) + '.new', 'w', encoding='utf-8') as h: json.dump(s.mine, h)
@@ -121,6 +124,11 @@ class Files:
                 R[a.lower()] = R.get(a.lower(), (struct.pack('<I', len(a)) + a,))[0], struct.pack('<QIIIQI', t, c, c, 0, len(b), len(b))
             with open(p + '.new', 'wb') as h: h.write(struct.pack('<II', k, len(R)) + b''.join(a + b for _, (a, b) in sorted(R.items())))
             os.replace(p + '.new', p)
+
+
+DOES = 'DoesTrick'
+NOJUMP = 'OnHorseJumpWhileJumpDisabled'
+JUMP, TRICK = 'global/HorseJumpFailWindow.Start();', 'global/Horse.HorsePlayAnimation("SpecialMove");'
 
 
 def hidden_in(d, w):                           # where a text begins that has these words in it: [(start, end, text, how it is hidden)]
@@ -224,6 +232,9 @@ class OldGame(Game):
     def parts_known(s): return s.parts
     def limits(s): return 90, 44                # (with 47 the last one is lost: a tongue hung down to the ground)
 
+    def knows(s):                              # from 2017 a breed has a trick, from 2016 a gait of its own; before, the trick plays with an emote (tricks)
+        return {'trick': None if s.year > 2016 else {'SpecialMove'}, 'gait': ('Tolt',) if s.year > 2015 else ()}
+
     def bends(s): return False
 
     def title(s, b): k = b['key'].lower(); return s.low.get(k + '_breed') or s.low.get(k + '_name') or b['name']
@@ -254,7 +265,7 @@ class OldGame(Game):
             if magic and magic.get('model'): s2 = cat[magic['model']], magic.get('layout'), magic.get('style')
             own = p.get('native'); F, part, model = ({}, json.loads(json.dumps(own.get('part') or {}), object_hook=numbers), re.sub(r'\.\w+$', '', own['model'])) if own else s.model(lib, m, tag, p.get('layout'), p.get('style'), s2); p['model_files'] = {}
             for f, d in F.items():
-                if f.endswith('.scene'): f, d = model + '.pxo', to_pxo(Scene(d), s.shape_of(m))
+                if f.endswith('.scene'): f, d = model + '.pxo', to_pxo(Scene(d), s.shape_of(m), s.year < 2017 and 'trick' in fit.special(m, s.knows()))
                 p['model_files'][f.rsplit('\\', 1)[-1]] = d
             native = base(own['model']) if own else 'fo_ghorse%s_keypose' % (re.match(r'gh(?:orse)?(\d+)', m['id']) or ('', '0'))[1]; b = next((x for x in s.breeds if x['id'] == p.get('breed')), None)
             same = [x for x in s.breeds if base(x['model']) == native] or s.breeds[1:2]; t = min(s.sales, key=lambda x: (bool(x.event), bool(x.v.get('magic body')), x.breed != (b or same[0])['id'], bool(x.tag), x.id)); t = next((x for x in s.sales if own and x.id == own['sale']), t); p['like_sale'] = t.id
@@ -269,6 +280,7 @@ class OldGame(Game):
                     e = a + 4
                     for _ in range(4): e += 4 + U('<H', r, e)[0]
                     r = r[:a + 4] + b''.join(put(x if models.Model(lib, m).small() and not (s.year == 2016 and 'Right' in x) else '') for x in models.CLIMB) + r[e:]
+                r = s.does(r, a, fit.special(m, s.knows()))
                 new[H].append(r[:8] + struct.pack('<I', breed) + put('PlacedBreed%d' % n, T[0][3]) + r[T[0][1]:T[1][0]] + put(key, T[1][3]) + r[T[1][1]:T[2][0]] + put(model + '.pxo', T[2][3]) + (r[T[2][1]:] if b else struct.pack('<I', 1 if p['new'].get('cold') else 0) + r[T[2][1] + 4:]))
             else: breed = key
             if own: look = {k: (i, s.things[i].d) for k, i in own['items'].items() if i in s.things}
@@ -288,7 +300,7 @@ class OldGame(Game):
                 if v.get(k) is not None: r.v[k] = int(v[k]) if k in WHOLE else float(v[k])
             for k, i in (v.get('gear') or {}).items():
                 if k in r.v: r.v[k] = int(i or 0) or (436 if k == 'shoes' else 0)
-            new[H].append(r.bytes()); p['breed_id'] = breed; p['breed_name'] = s.title(b) if b else p['new']['name']; p['items'] = {k: x[0] for k, x in look.items()}; p['refuse'] = s.refuses(p, part); p['shoes'] = r.v['shoes']; files.update(p['model_files'])
+            new[H].append(r.bytes()); p['breed_id'] = breed; p['breed_name'] = s.title(b) if b else p['new']['name']; p['items'] = {k: x[0] for k, x in look.items()}; p['refuse'] = s.refuses(p, part); p['shoes'] = r.v['shoes']; models.wear(p['model_files'], part, files, tag); files.update(p['model_files'])
             if p.get('gone') or not p.get('pos'): continue
             G, first = made; at = U('<I', s.raw[W], 4)[0] + len(new[W]); num = {}; box = ''
             gear = {'Saddle': 'saddle', 'Blanket': 'blanket', 'Reins': 'bridle', 'Leggings': 'legs', 'SaddleBagRight': 'bag'}; names = [o[4] for o, _ in G]
@@ -311,11 +323,37 @@ class OldGame(Game):
             if L: files[P.files[f]] = raw[f][:4] + struct.pack('<I', U('<I', raw[f], 4)[0] + len(L)) + raw[f][8:] + b''.join(L)
         no = {p['breed_id']: p['refuse'] for p in placed if p['refuse'] and p['breed_id'] == nb + p['n']} if s.year > 2015 else {}
         if ids or no: s.places(files, ids, no)
+        if s.year < 2017 and any(not p.get('native') and 'trick' in fit.special(cat[p['model']], s.knows()) for p in placed):
+            s.space(files)
         if say:
             for f in list(P.files):
                 if f in P.deep and f.endswith('.text'): files[P.files[f]] = texts.put(P.read(f), say)      # what 2017 reads; it still has the older files of texts, unused
                 elif not P.deep and WORDS.fullmatch(f): files[P.files[f]] = put_words(P.read(f), say)
         return files
+
+    def space(s, files):
+        """Space while the rider sits on a standing horse: with the program told to ask for it (spacekey), the script for a horse that cannot jump runs, and does the trick
+        there. A horse without one does nothing. With a program it cannot be put into, everything stays as it is"""
+        P = spacekey.programs(s.packs.client)
+        if not P or not all(spacekey.known(p) for p in P): return
+        f = next((f for f in ('networkobjects.pxo', *(f for f in s.packs.sized('.pxo')[:400] if f not in s.raw)) if s.packs.has(f) and any(t == NOJUMP for *_, t, _ in hidden_in(s.packs.read(f), NOJUMP))), None)
+        if not f: return
+        w = s.packs.files[f]; d = files.get(w) or s.packs.read(f); a = next((e for _, e, t, _ in hidden_in(d, NOJUMP) if t == NOJUMP), None)
+        if a is None: return
+        n, _, k = struct.unpack_from('<HBB', d, a); t = bytes((c + k) & 255 for c in d[a + 4:a + 4 + n]).decode('latin-1'); q = t.rstrip()      # the script stands behind the name of what it answers to
+        if not q.startswith('if(') or not q.endswith(JUMP) or q.count('{') != q.count('}') or re.search(r'\{[^}]*\{', q): return
+        # one question after the other, none inside another: with one inside, 2016 stood still for good. A horse without the mark is left alone: told to do a trick it does not have, it would not listen for seconds
+        q = ('if( global/Horse.GetHorseState() == 0 )\n{}\nelse ' + q[:-len(JUMP)].rstrip().replace('}', '\t%s\n\treturn;\n}' % JUMP) + '\n\nif( global/Player.IsPlayerTPNetOnTransport() )\n{}\nelse\n{\n\treturn;\n}\n\n'
+             'if( sys.ObjectExists(global/Horse/Skin/Pelvis/%s) )\n{\n\t%s\n}' % (DOES, TRICK))
+        files[w] = d[:a] + struct.pack('<HBB', len(q), 0, k) + bytes((c - k) & 255 for c in q.encode('latin-1')) + d[a + 4 + n:]
+
+    def does(s, r, a, do):                     # behind the rider's clips: a switch and a speed for each gait, the fourth is the breed's own; from 2017 its trick
+        if U('<I', r, a)[0] != 4: return r
+        e = a + 4
+        for _ in range(4): e += 4 + U('<H', r, e)[0]
+        r = r[:e + 24] + struct.pack('<I', int('gait' in do)) + r[e + 28:]; e += 56
+        if s.year > 2016 and U('<I', r, e)[0] == 1: r = r[:e + 4] + put(do['trick'][0] if 'trick' in do else '') + r[e + 8 + U('<H', r, e + 4)[0]:]
+        return r
 
     def places(s, files, ids, refuse):                 # the magic places ask for one breed by its name; ours are added there
         def add(t):
@@ -390,7 +428,7 @@ class OldGame(Game):
 
 
 # ---- models: from the .scene that fit.scene made, with this game's own model as the pattern for the fields
-def to_pxo(S, like):
+def to_pxo(S, like, trick=False):
     O = objects(like); n = U('<I', like, 4)[0]; O = clean(O, n); ends = [o[0] for o in O[1:]] + [len(like)]; have = {}
     for o, e in zip(O, ends): have.setdefault((o[4], o[2]), []).append((o, e))
     bone = next((o, e) for o, e in zip(O, ends) if o[2] == 34); used = {}; at = {}; out = []
@@ -406,6 +444,8 @@ def to_pxo(S, like):
         b = bytes(b)
         if not i: b = root(b, x)
         at[i] = len(out); out.append(struct.pack('<III', at[x.parent] if x.parent >= 0 else 0xFFFFFFFF, x.cls, o[3]) + put(x.name, like[o[0] + 15]) + b)
+    if trick:                                  # a mark that scripts can ask for: one more of the named places every horse has
+        o, e = next(v[0] for (a, c), v in have.items() if c == 1 and a.startswith('Care_')); out.append(struct.pack('<III', 0, 1, o[3]) + put(DOES, like[o[0] + 15]) + like[o[5]:e])
     return like[:4] + struct.pack('<I', len(out)) + b''.join(out)
 
 

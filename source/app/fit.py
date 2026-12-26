@@ -16,7 +16,8 @@ BODY = re.compile('(?i)horsebody|ghorse|body')
 SAME = {'idle01': 'idle_01', 'run': 'fastgallop', 'pet': 'pat', 'dismount_right': 'dismountright', 'mount_right': 'mountright'}
 ELSE = {'keypose': 'idle', 'fastgallop': 'gallop', 'ultrafastgallop': 'fastgallop', 'jump_ultrafastgallop': 'jump_fastgallop', 'jump_fastgallop': 'jump_gallop', 'jump_gallop': 'jump', 'jump_canter': 'jump', 'jump': 'jump_gallop', 'jumpcanter': 'jump_canter',
         'jumpfastgallop': 'jump_fastgallop', 'jumpgallop': 'jump_gallop', 'wavelong': 'wave', 'wave': 'dance', 'dance': 'rearing', 'tolt': 'trot', 'dismountright': 'dismount', 'mountright': 'mount', 'dismount': 'dismountright', 'mount': 'mountright', 'pat': 'idle_01', 'groom': 'idle', 'hoofpick': 'idle',
-        'feed': 'idle', 'reverse': 'walk', 'turnleft': 'walk', 'turnright': 'walk', 'stop': 'idle', 'break': 'stop', 'norider_idle': 'idle', 'walk': 'trot', 'canter': 'gallop', 'gallop': 'canter', 'trot': 'canter'}
+        'feed': 'idle', 'rearing': 'rearinglong', 'rearinglong': 'rearingpesade', 'rearingpesade': 'rearinglong_02', 'rearinglong_02': 'rearingvictory', 'rearingvictory': 'rearinghowl', 'rearinghowl': 'rearingbucking', 'rearingbucking': 'rearing', 'rearingshort': 'rearing', 'trottrailwalk': 'trot',
+        'reverse': 'walk', 'turnleft': 'walk', 'turnright': 'walk', 'stop': 'idle', 'break': 'stop', 'norider_idle': 'idle', 'walk': 'trot', 'canter': 'gallop', 'gallop': 'canter', 'trot': 'canter'}
 
 
 # the bouncy horse only hops
@@ -39,6 +40,55 @@ def named(S, M):
     """bones that things of the donor's scene name (straps, reins): the body must have them"""
     bones = {o.name for o in S.objs if o.cls == BONE}
     return sorted({r.text for o in S.objs for r in o.r if r.t == 0x204 and r.d and r.h != NAME and r.text in bones})
+
+
+# What some breeds can do and others not: a trick (Space while standing) and a gait (Shift from the walk). A breed names its trick and says whether it has the gait; from 2025 on the game only plays the names it knows
+TRICKS = {n.lower(): n for n in ('SpecialMove', 'SpecialPiaffe', 'SpecialMoveCourbette', 'SpecialTrickBow', 'SpecialTrickDoublespin', 'SpecialTrickRoar', 'SpecialTrickEnglishBucking', 'SpecialTrickBray', 'SpecialTrickFeather', 'SpecialTrickSpanishWalk', 'SpecialTrickHug', 'SpecialTrickKick', 'SpecialClassicFino',
+                                 'SpecialTrickEnglishBow', 'SpecialTrickStandOnBack', 'SpecialTrickSpinLeft', 'SpecialCanterPirouetteLight', 'SpecialTrickGrazing', 'SpecialCanterPirouetteRight', 'SpecialSpin', 'SpecialBow', 'SpecialCanterPirouette', 'RearingSpecial', 'SpecialBucking', 'Rearing_02', 'SpecialTrickSit')}
+GAITS = {n.lower(): n for n in ('Tolt', 'ToltBouncy', 'ToltSlowGait', 'BouncyEarsWalk', 'SpecialPleasureGait', 'ToltPassage', 'SpecialGaitTempi', 'SpecialGaitJog', 'SpecialGaitTempiOnes')}
+BEAT = 0x0AD0A985, 0x0E73033E, 0x0D2D2665, 0x0D567CA5      # a hoof on the ground: when, how long, which, in what way
+B_LOUD, COUNTED, BEATS = 0x0CF6B345, 0x0B65A8C5, 0x091E1A9F
+
+
+def blocks(o):
+    """the animations in a horse's scene: [(name, its records)]"""
+    at = [i - 1 for i, r in enumerate(o.r) if r.h == ANIM and '_' in (r.text or '')]; return [(o.r[a + 1].text, o.r[a:b]) for a, b in zip(at, at[1:] + [next((i for i in range(at[-1] + 1, len(o.r)) if o.r[i].t == 0x100 and o.r[i].h not in (0, BEATS, 0x0EC03D09)), len(o.r))] if at else [])]
+
+
+def special(m, know):
+    """what this model does in a game -> {'trick': (name there, clip), 'gait': ...}. know: the names that game plays, None: any"""
+    out = {}; own = {c.split('_', 1)[-1].lower(): c for c in m.get('rig') or []}
+    for k, names, usual in ('trick', TRICKS, 'SpecialMove'), ('gait', GAITS, 'Tolt'):
+        a = next((a for a in names if a in own), None); L = know[k]
+        if a and L != (): out[k] = names[a] if L is None or names[a] in L else usual, own[a]
+    return out
+
+
+def teach(o, M, know):
+    """the animations only this horse has go into the borrowed scene, those only the other horse had leave it -> {name in the scene: clip}"""
+    L = blocks(o); act = lambda n: n.split('_', 1)[1].lower(); have = {act(c) for c in M.clips()}; mine = special(M.m, know); pre = L[0][0].split('_')[0]; out = {}
+    names = {n.lower() for n, _ in mine.values()}; count = next(i for i, r in enumerate(o.r) if r is L[0][1][0]) - 1
+    with open(os.path.join(M.lib, 'specials.json')) as f: beats = json.load(f)['beats']
+    for n, R in L:
+        if (act(n) in TRICKS or act(n) in GAITS) and act(n) not in names:
+            for r in R: o.drop(r)
+            o.r[count].v -= 1
+    L = blocks(o)
+    for k, (name, clip) in mine.items():
+        old = next((n for n, _ in L if act(n) == name.lower()), None)
+        if old: out[old] = clip; continue
+        R = next((R for want in (('rearing', 'rearinglong', 'rearingpesade') if k == 'trick' else ('tolt', 'trot')) for n, R in L if act(n) == want), None)
+        if R is None: continue
+        at = next(i for i, r in enumerate(o.r) if r is R[0]) + len(R); first = o.base + at; new = []; full = any(r.h in BEAT for _, q in L for r in q); inside = False
+        for r in R:                            # the same settings as the rearing or the trot, but the hooves of this animation
+            if r.h == BEATS: inside = True; new.append(Rec(r.h, first, 0x100)); g = first + len(new) - 1; E = beats.get(clip) if full else None; new += [Rec(COUNTED, len(E), 0x0A02)] if E else []; new += [x for e in E or () for x in (Rec(0, g, 0x100), Rec(BEAT[0], e[0], 0x0A03), Rec(BEAT[1], e[1], 0x0A03), Rec(BEAT[2], e[2], 0x0A02), Rec(BEAT[3], e[3], 0x0A04))]; continue
+            if inside and r.h in (COUNTED, 0, *BEAT): continue
+            c = r.copy(); new.append(c)
+            if r.t == 0x100 and r.h: c.v = first
+            elif r.h == ANIM: c.d, c.v = ('%s_%s' % (pre, name)).encode() + b'\0', None
+        for i, r in enumerate(new): o.insert(at + i, r)
+        o.r[count].v += 1; out['%s_%s' % (pre, name)] = clip; L = blocks(o)
+    return out
 
 
 def animations(M, tag, wanted):
@@ -101,12 +151,14 @@ def heads(S, M, lib, donor):
         if o.get(TURN): o.put(TURN, struct.pack('<4f', *models.unit(models.mq(turned, struct.unpack('<4f', o.get(TURN).d[:16])))))
 
 
-def scene(S, M, name, tag, same=False):
-    """S: the donor's Scene, changed in place; same: it is the very horse. -> {animation: clip} that it needs"""
+def scene(S, M, name, tag, same=False, know={'trick': (), 'gait': ()}):
+    """S: the donor's Scene, changed in place; same: it is the very horse; know: see special. -> {animation: clip} that it needs"""
     O = S.objs; root = O[0]; pet = set()
     for i, o in enumerate(O):
         if i and (o.cls == SKELETON or o.parent in pet): pet.add(i)
+    taught = teach(root, M, know)
     use = animations(M, tag, list(dict.fromkeys(r.text for r in root.r if r.h == ANIM and '_' in r.text)))
+    use.update({n: ('%s_%s' % (tag, n.split('_', 1)[1]), c) for n, c in taught.items()})
     for r in root.r:
         if r.h == ANIM and r.text in use: r.d, r.v = use[r.text][0].encode() + b'\0', None
         elif r.h == HOOK and r.d and re.match(r'\w+_\w+(Start|End|Stop)$', r.text): r.d, r.v = (tag + '_' + r.text.split('_', 1)[1]).encode() + b'\0', None

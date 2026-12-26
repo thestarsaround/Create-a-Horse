@@ -41,6 +41,7 @@ KIN = {'sl_': ('gh15', 'gh3', 'gh4'), 'sr_': ('gh3', 'gh15', 'gh4'), '': ('gh15'
 # how far each bone goes along in a turn (since about 2021): pelvis, four of the back, three of the neck, head
 B_NOT = 0x0C208C43
 B_GEN = 0x0F8583CE                             # which generation it is, for the buying window (since about 2023)
+B_TRICK, B_GAIT, B_ON = 0x0DB54E63, 0x01DAB914, 0x0C4095F4      # its own trick; its own gait, and whether it has one
 B_BEND = 0x0B47BC38, 0x0E4FA668, 0x0E4FA658, 0x0E4FA648, 0x0C9072B8, 0x09144FB8, 0x09144F88, 0x09144F98, 0x07FB60F8
 
 def field(r, h, value, t=0x0A02):              # sets a field of a horse for sale; a new one goes where the game has it
@@ -178,6 +179,7 @@ class Game:
                         s.bend(r, lib, m['id'])
                     s.climb(r, any(x.text for x in next((q.r[i + 2:i + 6] for q in same[:1] for i, x in enumerate(q.r) if x.h == B_CLIMB), ())) if own else models.Model(lib, m).small())
                     s.wears(r, same[0] if native == base(same[0].val(B_MODEL, '') or '') else None, None if own else next((d for f, d in p['model_files'].items() if f.lower().endswith('.pme')), b''), bool(models.bare(lib, [x for x in (m['id'].split('~')[0], s2 and s2[0]['id'].split('~')[0]) if x])))
+                    s.specials(r, m, lib, same[0] if own else None)
                     if r.get(B_GEN) and not keeps: r.put(B_GEN, struct.unpack('<I', struct.pack('<f', float(m.get('gen') or 3)))[0])
                     if s.second and not keeps:
                         for h in B_MAGIC_MODEL, B_MAGIC_FX:
@@ -241,7 +243,8 @@ class Game:
             H.add([r], sales_in, tag + 'sale'); p['breed_id'] = breed; p['breed_name'] = s.title(b) if b is not None else p['new']['name']; p['items'] = {k: v[0] for k, v in look.items()}; p['refuse'] = s.refuses(p, part); p['shoes'] = s.look(t, 3)
 
             # the horse you see (a removed one stays in the lists, so that bought ones keep working)
-            for f, d in p.get('model_files', {}).items(): files[f] = d
+            models.wear(p['model_files'], part, files, tag)
+            for f, d in p['model_files'].items(): files[f] = d
             if p.get('gone') or not p.get('pos'): continue
             G = [o.copy() for o in shown]; G[0].put(NAME, tag); G[0].put(SALE_ID, sale, after=NAME)
             G[0].put(POS, struct.pack('<3f', p['pos'][0], p['pos'][1] - (DEEP if p.get('release') and H.kind != 5 else 0), p['pos'][2])); G[0].put(TURN, struct.pack('<4f', *p['turn'])); G[0].put(SIZE, struct.pack('<3f', 1, 1, 1))
@@ -338,6 +341,29 @@ class Game:
             s._seats = any(s.packs.has('fo_ghorse%s_keypose%s' % (k[2:], e)) for k in L for e in ('.scene', '.pxo'))
         return s._seats
 
+    def knows(s):                              # the special animations this game can play: the newest ones have a list of them, the others take any trick by the name its breed gives it
+        if not hasattr(s, '_knows'):
+            t = s.packs.read('horse_sm.xml').decode('latin-1') if s.packs.has('horse_sm.xml') else ''; L = {*re.findall(r'<string key="map.value">(\w+)</string>', t)}
+            s._knows = {'trick': L, 'gait': L} if 'Tolt' in L else {'trick': None, 'gait': ('Tolt',)}
+        return s._knows
+
+    def specials(s, r, m, lib, like=None):     # the breed says which trick its horses do, and whether they have a gait of their own. like: the game's own horse stays as it is, also under another breed
+        do = fit.special(m, s.knows())
+        if like is not None:
+            L = like.r; do = {}; k = next((k for k, x in enumerate(L) if x.h == B_TRICK), None); g = next((k for k, x in enumerate(L) if x.h == B_GAIT), None)
+            if k is not None and L[k + 1].v == 1 and L[k + 2].d and L[k + 2].text: do['trick'] = L[k + 2].text, ''
+            if g is not None and next((x.v for x in L[g + 1:g + 3] if x.h == B_ON), 0): do['gait'] = 'Tolt', next(iter(fit.special(m, {'trick': (), 'gait': None}).values()), ('', ''))[1]
+        i = next((i for i, x in enumerate(r.r) if x.h == B_TRICK), None); g = next((i for i, x in enumerate(r.r) if x.h == B_GAIT), None)
+        if i is not None and r.r[i + 1].v == 1 and r.r[i + 2].h == 0: x = r.r[i + 2]; n = do['trick'][0] if 'trick' in do else ''; x.t, x.d, x.v = 0x0204, n.encode() + b'\0', None
+        if g is not None:
+            j = next((j for j in range(g + 1, g + 3) if r.r[j].h == B_ON), None)
+            if j: r.r[j].v = int('gait' in do)
+            elif 'gait' in do: r.insert(g + 2, Rec(B_ON, 1, 0x0A0E))
+        if any(b.get(fit.B_LOUD) for b in s.breeds):
+            with open(os.path.join(lib, 'specials.json')) as f: loud = 'gait' in do and do['gait'][1] in json.load(f)['loud']
+            if loud: r.put(fit.B_LOUD, 0x3F800000, after=B_GEN, t=0x0A03)
+            elif r.get(fit.B_LOUD): r.drop(r.get(fit.B_LOUD))
+
     def limits(s): return (90 if s.horses.kind == 1 else 140), (60 if s.packs.has('gh60_keypose.psm') else 45)      # what one part may have: never more than the game's own horses of that time (from 2020 up to 61, before 46)
 
     @property
@@ -372,7 +398,7 @@ class Game:
             if n not in known or n in own: n = next((f for f in free if f in known and f not in own), None)
             if n: M.shape(n, [i for i, p in enumerate(L) if p['k'] == 'hair' and p['y'] == y], (layout.get('hairs') or {}).get(y)); own.add(n); part.setdefault('styles', {})[y] = n
         M.parts += [p for p in kit if p.name not in own]; M.helpers(fit.named(S, M)); M.reins(); y = getattr(s, 'year', 2018); M.soon = 'touch' if y == 2016 else y < 2016; same or M.sit(P.has('fo_ghorse28_keypose.scene'), s.seats(lib), s.climbs and models.Model(lib, m).small() and (s.climbs if s.climbs == 'left' else True)); most, each = s.limits(); new = s.bends(); new or M.hang(bends(lib, 'reins')); new or M.grow(); M.fewer(most - 8 * (not new), each); new or g == re.sub(r'^gh(?:orse)?(\d+).*', r'gh\1', m['id']) or M.steer(bends(lib, m['id']), bends(lib, 'axes')); M.order(); M.drape(); name = tag + '_KeyPose'; an = tag
-        clips = fit.scene(S, M, name, an, same); same or fit.heads(S, M, lib, g); files = {name + '.psm': M.psm(name), name + '.pme': M.pme(name), 'Scene\\FO_%s_Keypose.scene' % tag: S.save()}
+        clips = fit.scene(S, M, name, an, same, s.knows()); same or fit.heads(S, M, lib, g); files = {name + '.psm': M.psm(name), name + '.pme': M.pme(name), 'Scene\\FO_%s_Keypose.scene' % tag: S.save()}
         for a, c in clips.items(): files[a + '.pan'] = M.pan(c, a, name, {M.bones[i]: t for i, t in M.level(c).items()} if a.lower().endswith('_keypose') else {})
         for p in M.parts:                      # the game drops the whole horse when a part has no material of its own name
             if not P.has(p.name.lower() + '.pmt'):
