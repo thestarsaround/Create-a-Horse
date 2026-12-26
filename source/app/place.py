@@ -3,12 +3,12 @@
 # given, and what was made from them. The game files are always written from these, all horses at once.
 import array, base64, io, itertools, json, os, re, shutil, struct, threading, time, zlib
 from PIL import Image
-import horses, mix, models, market, native, old, pictures, running, servers, texts, world
+import horses, mix, models, market, native, old, pictures, running, servers, spacekey, texts, world
 from packs import MARK, Packs
 from scene import Scene
 
 FOLDER = 'PlaceAHorse'
-SHAPE = 'shape34.bin'          # the number goes up whenever horses are built another way: 'repair' makes the older ones anew
+SHAPE = 'shape35.bin'          # the number goes up whenever horses are built another way: 'repair' makes the older ones anew
 PARKED = (0.0, -3000.0, 0.0)                   # where a horse waits in games that can be changed while they run
 KINDS = {0x110: '2014', 0x118: '2015', 0x115: '2015', 0x11E: '2016', 0x148: '2017 (early)', 0x15A: '2017 (late)'}
 YEARS = {51: '2018', 59: '2019', 83: '2020', 98: '2021', 120: '2023', 157: '2025', 176: '2026'}      # number of breeds in the versions known so far
@@ -75,11 +75,23 @@ class Place:
         if s.old: return KINDS.get(struct.unpack_from('<I', s.game.raw[s.game.lists['horses']])[0], str(s.game.year))
         n = len(s.game.breeds); return YEARS[min(YEARS, key=lambda k: abs(k - n))]
 
+    def draws(s, shader):
+        """can this game's program use this shader? Until 2016 it draws with DirectX, and the effects of 2017 are written for OpenGL: copied into such a game they do nothing"""
+        f = shader.lower() + '.psh'; P = s.game.packs
+        if not s.old or not P.has(f): return True
+        if not hasattr(s, '_opengl'):
+            s._opengl = {b'CPXShaderResourceGL' in open(x, 'rb').read() for x in spacekey.programs(s.client)}
+        return not s._opengl or (b'gl_Position' in P.read(f) or b'attribute ' in P.read(f)) in s._opengl
+
+    def effect_of(s, kind):
+        if ('any', kind) not in s.fx: P = s.game.packs; s.fx['any', kind] = pictures.other_effect(P.files, P.has, P.read, kind)
+        return s.fx['any', kind]
+
     def effect(s, kind, want=None):            # want: the exact effect chosen (which sky, which shine). Where this game does not have that one, the one most like it
         if kind not in pictures.SHADERS: return None
         L = s.effects.get(kind, {}); P = s.game.packs; off = lambda n: ((L[n].get('x') or '').lower() != (want.get('x') or '').lower()) * 10 + sum(abs(a - b) for k in 'DASEG' for a, b in zip(L[n].get(k) or [], want.get(k) or []))
         names = sorted(L, key=off) if want else list(L); q = kind, names[0] if names else None
-        if q not in s.fx: s.fx[q] = pictures.effect(P.has, P.read, names, kind)
+        if q not in s.fx: m = pictures.effect(P.has, P.read, names, kind) or s.effect_of(kind); s.fx[q] = m if m and s.draws(m['shader']) else None
         return s.fx[q]
 
     def words(s, want):

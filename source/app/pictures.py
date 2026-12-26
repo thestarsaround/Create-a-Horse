@@ -107,6 +107,13 @@ def effect(have, read, names, kind):
     return None
 
 
+def other_effect(files, have, read, kind):
+    """the same for a game somebody built the effect into, under names of their own: its shader is there, so any material that uses it will do"""
+    L = [s for s in SHADERS[kind] if have(s.lower() + '.psh')]
+    if not L: return None
+    return effect(have, read, (f[:-4] for f in files if f.endswith('.pmt') and not f.startswith('placedhorse')), kind)
+
+
 def pmt_effect(name, m, hair, mode, extra=None, colour=None, strength=None):
     flags = bytearray(m['flags'])
     i = 0 if flags[0] else 4; flags[i] = flags[i] | 4 if hair else flags[i] & ~4         # 4: seen from both sides. The others say what follows, so the game reads nonsense (or crashes) if they change
