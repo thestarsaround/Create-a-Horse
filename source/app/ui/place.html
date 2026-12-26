@@ -43,9 +43,9 @@
     <div id="busy" hidden><span></span><b>Loading…</b></div>
   </section>
   <aside id="right">
-    <div class="card" id="cTex"><h3>Textures</h3><div id="slots"></div>
+    <div class="card" id="cTex"><h3>Textures</h3><div id="slots"></div><p class="hint" id="fxNo" hidden></p>
       <div class="row2"><button class="pill pale" id="up" title="PNG, JPG, WEBP, OBJ, .horse or zip">Upload</button><button class="pill pale" id="mineBtn" title="Horses you saved">My horses</button><button class="pill pale" id="preBtn" title="The horses of this model">Presets</button></div></div>
-    <div class="card" id="cMagic"><label class="check"><input type="checkbox" id="magic"> <b>Magic horse</b></label><p class="hint" id="magicT">Changes into a second form in the game.</p><p class="hint" id="magicY">Works in 2017 and newer.</p></div>
+    <div class="card" id="cMagic"><label class="check"><input type="checkbox" id="magic"> <b>Magic horse</b></label><p class="hint" id="magicT">Changes into a second form in the game.</p><p class="hint" id="magicY" hidden></p></div>
     <div class="card" id="cBreed"><h3>Breed</h3><div class="seg two" id="breedKind"><button data-b="have" aria-pressed="true">In the game</button><button data-b="new" aria-pressed="false">New breed</button></div>
       <div id="bHave"><input id="bq" type="search" placeholder="Search breeds" aria-label="Search breeds" spellcheck="false"><div id="bList" role="listbox" aria-label="Breeds"></div></div>
       <div id="bNew" hidden><label class="f">Name<input class="txt" id="nName" maxlength="60" spellcheck="false"></label><label class="f">Description<textarea class="txt" id="nDesc" rows="4" maxlength="1200" spellcheck="false"></textarea></label><div class="two2"><label class="check" id="lPony"><input type="checkbox" id="nPony"> Pony</label><label class="check" id="lCold"><input type="checkbox" id="nCold"> Cold tolerant</label></div></div></div>

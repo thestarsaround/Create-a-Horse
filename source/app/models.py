@@ -252,7 +252,7 @@ class Model:
         G = s.pose(c) if c else [b.g for b in s.bones]; up = unit((*G[at[o[0]]][:3], 0))[1]; j = at['SaddleJoint'] if 'SaddleJoint' in at and o[0].startswith('playerAttachment') else at[o[0]]
         if (up > .9 or newer and abs(up) > .9) and max(map(abs, far.values()), default=0) < .06: return
         t, q = [-.1, 0, -.03], [.70711, .70711, 0, 0]      # as on the games' own horses
-        w = mul(mat(o[2], o[1]), G[at[o[0]]]); w[13] += LOWER * (s.m['id'] in ('stag', 'genbear', 'cow4', 'bouncy'))      # these never have a saddle: their place is the one without
+        w = mul(mat(o[2], o[1]), G[at[o[0]]]); w[13] += LOWER / s.size * (s.m['id'] in ('stag', 'moose', 'genbear', 'cow4', 'bouncy'))      # these never have a saddle: their place is the one without (the Yule goat's is as high over its back as a saddle)
         m = mul(mul(inv(mat(q, t)), w), inv(G[j])); x = Bone(); x.name = 'PlayerSeat'; x.old = '-'; x.parent = j; x.t = tuple(m[12:15]); x.q = tuple(quat(m)); x.s = (1, 1, 1); x.g = mul(mat(x.q, x.t), s.bones[j].g); x.ibm = inv(x.g); s.bones.append(x)
         s.seat = {**s.seat, 'PlayerPosition': ['PlayerSeat', t, q]}
 

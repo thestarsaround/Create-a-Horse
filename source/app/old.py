@@ -155,13 +155,16 @@ def rewrite(d, w, change):
 
 
 class Sale:                                    # a horse for sale: its fields as a list
-    def __init__(s, d, o, end, year):
+    def __init__(s, d, o, end, year, two):     # two: is there a place for the coat and mane of a second, magic form?
         s.head = d[o[0]:o[0] + 8]; s.id, s.name = o[3], o[4]; i = o[5]; s.first = d[i:i + 20]; i += 20; s.year = year; s.key = text(d, o[0] + 12)[2]
         if year < 2016: s.breed, i, s.k1 = text(d, i); s.price, = U('<I', d, i); s.model, i, s.k2 = text(d, i + 4)
         else: s.breed, s.price = U('<II', d, i); i += 8
-        L = ('body', 'magic body', 'hair', 'magic hair') if year > 2016 else ('body', 'hair'); s.v = dict(zip(L, U('<%dI' % len(L), d, i))); i += 4 * len(L)
+        L = ('body', 'magic body', 'hair', 'magic hair') if two else ('body', 'hair'); s.v = dict(zip(L, U('<%dI' % len(L), d, i))); i += 4 * len(L)
         for k in FIELDS: s.v[k] = U('<f' if k in STATS and k not in WHOLE else '<I', d, i)[0]; i += 4
         s.tag, = U('<I', d, i); s.event, i, _ = text(d, i + 4); s.rest = d[i:end]
+
+    @property
+    def sane(s): return s.event is not None and all(c == '_' or c.isalnum() or c in ' -.' for c in s.event) and all(s.v[k] == 0 or .01 <= abs(s.v[k]) <= 100000 for k in STATS if k not in WHOLE)
 
     def bytes(s):
         o = s.head + struct.pack('<I', s.id) + put(s.name, s.key) + s.first
@@ -209,10 +212,14 @@ class OldGame(Game):
         P = s.packs; s.raw = {f: P.read(f) for f in set(s.lists.values())}; s.obj = {f: objects(d) for f, d in s.raw.items()}; ends = {f: [o[0] for o in L[1:]] + [len(s.raw[f])] for f, L in s.obj.items()}
         h, it = s.lists['horses'], s.lists['items']; d = s.raw[h]; pick = lambda f, c: [(o, e) for o, e in zip(s.obj[f], ends[f]) if o[2] == c]
         B = pick(h, BREED); B = B if len(B) > 20 else []; s.year = 2017 if B and h != it else 2016 if B else 2014; s.climbs = 'left' if s.year == 2016 else s.year > 2015; s.upper = False
-        s.sales = []
-        for o, e in pick(h, SALE):
-            try: s.sales.append(Sale(d, o, e, s.year))
-            except (struct.error, TypeError): pass
+        def sales(two):
+            out = []
+            for o, e in pick(h, SALE):
+                try: out.append(Sale(d, o, e, s.year, two))
+                except (struct.error, TypeError): pass
+            return out
+        # magic horses came in 2017, but somebody may have built them into an older game: its list of horses says so itself
+        s.magic = max((s.year > 2016, s.year < 2017), key=lambda two: sum(x.sane for x in sales(two))); s.sales = sales(s.magic)
         top = max(set(U('<I', x.head)[0] for x in s.sales), key=lambda p: sum(U('<I', x.head)[0] == p for x in s.sales)); s.sales = [x for x in s.sales if U('<I', x.head)[0] == top and (x.breed or 0) and x.v['body']]
         s.breeds = []
         for o, e in B:
@@ -222,7 +229,7 @@ class OldGame(Game):
             for x in s.sales:
                 if x.model and not any(b['id'] == x.breed for b in s.breeds): s.breeds.append(dict(id=x.breed, name=x.breed, key=x.breed, model=x.model, size=1))
         d = s.raw[it]; s.things = {o[3]: Item(d, o, e) for o, e in pick(it, ITEM) if o[3]}; s.words = texts.get(P.read('translationen.text'), lambda k: k.lower().endswith((b'_breed', b'_name', b'_desc'))) if P.has('translationen.text') else words(P.read(next(f for f in ('word_en.pxw', 'word.pxw', *P.sized('.pxw')) if P.has(f)))); s.low = {k.lower(): v for k, v in s.words.items()}
-        s.cold = s.year > 2015; s.second = False; s.magic = s.year > 2016; s.parts = {x.part for x in s.things.values() if x.part}
+        s.cold = s.year > 2015; s.second = False; s.parts = {x.part for x in s.things.values() if x.part}
 
     def stock(s):
         B = {b['id']: b['model'] for b in s.breeds}; I = {k: (x.T[-2][2] if len(x.T) > 2 else '', x.part) for k, x in s.things.items()}

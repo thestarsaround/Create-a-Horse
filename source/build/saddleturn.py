@@ -52,3 +52,11 @@ if __name__ == '__main__':
         P = M.poses(next(c for c in M.clips() if c.endswith('_idle') and 'norider' not in c), [k / 12 for k in range(12)]); W = [mul(mat(s[2], s[1]), G[at['SaddleJoint']]) for G in P]; X = [G[at['Spine2']] for G in P]
         y, z = (sum(w[k] for w in W) / len(W) for k in (13, 14)); G = min(X, key=lambda g: abs(g[12])); m = mul(mat((0, 0, 0, 1), (0, y, z)), back(G)); S['yulegoat']['PlayerPosition'] = ['Spine2', [round(v, 5) for v in m[12:15]], [round(v, 5) for v in quat(m)]]
         json.dump(S, open(f, 'w', encoding='utf8')); print('yulegoat', s, '->', S['yulegoat']['PlayerPosition'])
+
+    # the moose's own ride file has the rider 2.3 cm to the right of the line of its back: into the middle
+    S = json.load(open(f, encoding='utf8')); s = S['moose']['PlayerPosition']
+    if s[1] == [-0.00655, -0.18927, 0.01926]:
+        from models import mul, mat, inv as back
+        M = models.Model(LIB, next(m for m in json.load(open(os.path.join(LIB, 'catalogue.json'), encoding='utf8'))['models'] if m['id'] == 'moose')); G = M.pose(M.idle())[next(i for i, b in enumerate(M.bones) if b.name == s[0])]
+        w = mul(mat(s[2], s[1]), G); w[12] -= .023 / S['moose']['size']; s[1] = [round(v, 5) for v in mul(w, back(G))[12:15]]
+        json.dump(S, open(f, 'w', encoding='utf8'), separators=(',', ':')); print('moose', s)
