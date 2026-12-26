@@ -25,6 +25,11 @@ void main(){ P=pos; N=nor; T=uv; T0=uv0; gl_Position=vp*vec4(pos,1); }`;
 const UVV = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec2 uv; out vec3 P,N; out vec2 T;
 void main(){ P=pos; N=nor; T=uv; gl_Position=vec4(uv*2.-1.,0,1); }`;
+// flat picture tools: X = the pixel. TWINV: the same tools for the other side of the horse, there X = the pixel that lies opposite
+const FLATV = `#version 300 es
+uniform vec2 dim; out vec2 X; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); X=p*dim; gl_Position=vec4(p*2.-1.,0,1); }`;
+const TWINV = `#version 300 es
+layout(location=0) in vec2 uv; layout(location=1) in vec2 mu; uniform vec2 dim; out vec2 X; void main(){ X=mu*dim; gl_Position=vec4(uv*2.-1.,0,1); }`;
 const PROG = {
   // what you see
   show: [MESHV, H + `in vec3 P,N; in vec2 T,T0; uniform sampler2D map; uniform vec3 eye; uniform float cut,flatL,gt; uniform int fk; uniform vec4 mD,mA,mS,mE; uniform vec3 gc; uniform sampler2D fxm,fa; uniform float fxOwn,faOn,faShow,fxcOn; uniform vec3 fxc; uniform vec4 ring; uniform float sym,mkOn,mkT,tipOn,slOn; uniform sampler2D mk,tip,sl; uniform vec3 rr,ru,tc; out vec4 o;
@@ -61,15 +66,18 @@ const PROG = {
   dab: [UVV, H + `in vec3 P,N; in vec2 T; ${NOISE} uniform vec4 p[24]; uniform vec3 q[24]; uniform int n,type; uniform float hard,size,sym,both; out vec4 o;
    float one(vec3 x,vec3 m,vec4 a,vec4 b,vec3 d){ vec3 u=b.xyz-a.xyz; float L=dot(u,u),t=L>1e-10?clamp(dot(x-a.xyz,u)/L,0.,1.):0.,r=mix(a.w,b.w,t); float k=length(x-a.xyz-u*t); if(k>r)return 0.; return smoothstep(r,r*min(hard,.96),k)*(both>.5?1.:smoothstep(-.25,.15,dot(m,d))); }
    void main(){ float v=0.; vec3 m=normalize(N); vec3 s=vec3(-1,1,1); for(int i=0;i<n;i++){ int j=max(i-1,0); if(i==0&&n>1)continue; v=max(v,one(P,m,p[j],p[i],q[i])); if(sym>.5)v=max(v,one(P*s,m*s,p[j],p[i],q[i])); } if(v<=0.)discard; o=vec4(v*grain(P,type,size)); }`],
-  dabFlat: [QUAD, H + `${NOISE} uniform vec4 p[24]; uniform int n,type; uniform float hard,size; uniform vec2 dim; out vec4 o;
-   void main(){ vec2 x=gl_FragCoord.xy; float v=0.; for(int i=0;i<n;i++){ int j=max(i-1,0); if(i==0&&n>1)continue; vec2 a=p[j].xy*dim,u=p[i].xy*dim-a; float L=dot(u,u),t=L>1e-6?clamp(dot(x-a,u)/L,0.,1.):0.,r=mix(p[j].w,p[i].w,t)*dim.x,k=length(x-a-u*t); v=max(v,smoothstep(r,r*min(hard,.96),k)); } if(v<=0.)discard; o=vec4(v*grain(vec3(x/dim.x*3.,.37),type,size)); }`],
+  dabFlat: [FLATV, H + `in vec2 X; ${NOISE} uniform vec4 p[24]; uniform int n,type; uniform float hard,size; uniform vec2 dim; out vec4 o;
+   void main(){ vec2 x=X; float v=0.; for(int i=0;i<n;i++){ int j=max(i-1,0); if(i==0&&n>1)continue; vec2 a=p[j].xy*dim,u=p[i].xy*dim-a; float L=dot(u,u),t=L>1e-6?clamp(dot(x-a,u)/L,0.,1.):0.,r=mix(p[j].w,p[i].w,t)*dim.x,k=length(x-a-u*t); v=max(v,smoothstep(r,r*min(hard,.96),k)); } if(v<=0.)discard; o=vec4(v*grain(vec3(x/dim.x*3.,.37),type,size)); }`],
   // picture brushes and stamps: the picture is laid flat on the skin at every point (q = towards you, u = its top edge)
   tip: [UVV, H + `in vec3 P,N; in vec2 T; uniform sampler2D tip; uniform vec4 p[24]; uniform vec3 q[24],u[24]; uniform int n; uniform float hard,sym,both,letters; out vec4 o;
    float one(vec3 x,vec3 m,int i,float s,float w){ vec3 d=x-p[i].xyz,f=q[i],a=cross(u[i],f); float r=p[i].w; vec2 t=vec2(dot(d,a)*s,-dot(d,u[i]))/r*.5+.5; if(any(greaterThan(abs(t-.5),vec2(.5))))return 0.; float z=abs(dot(d,f))/r; if(z>1.)return 0.;
      return textureLod(tip,t,log2(max(w/(2.*r)*float(textureSize(tip,0).x),1.))).r*smoothstep(1.,.7,z)*(both>.5?1.:smoothstep(-.1,.2,dot(m,f))); }
    void main(){ vec3 m=normalize(N),s=vec3(-1,1,1); float v=1.,w=max(length(dFdx(P)),length(dFdy(P))); for(int i=0;i<n;i++){ v*=1.-one(P,m,i,1.,w); if(sym>.5)v*=1.-one(P*s,m*s,i,letters>.5?-1.:1.,w); } v=1.-v; if(v<=0.)discard; o=vec4(v); }`],
-  tipFlat: [QUAD, H + `uniform sampler2D tip; uniform vec4 p[24]; uniform vec3 u[24]; uniform int n; uniform vec2 dim; out vec4 o;
-   void main(){ float v=1.; for(int i=0;i<n;i++){ vec2 d=(gl_FragCoord.xy-p[i].xy*dim)/(p[i].w*dim.x),t=vec2(dot(d,u[i].xy),dot(d,vec2(-u[i].y,u[i].x)))*.5+.5; if(all(lessThan(abs(t-.5),vec2(.5))))v*=1.-textureLod(tip,t,log2(max(float(textureSize(tip,0).x)/(2.*p[i].w*dim.x),1.))).r; } v=1.-v; if(v<=0.)discard; o=vec4(v); }`],
+  tipFlat: [FLATV, H + `in vec2 X; uniform sampler2D tip; uniform float turned; uniform vec4 p[24]; uniform vec3 u[24]; uniform int n; uniform vec2 dim; out vec4 o;
+   void main(){ float v=1.; for(int i=0;i<n;i++){ vec2 d=(X-p[i].xy*dim)/(p[i].w*dim.x),t=vec2(dot(d,u[i].xy),dot(d,vec2(-u[i].y,u[i].x)))*.5+.5; if(turned>.5)t.x=1.-t.x; if(all(lessThan(abs(t-.5),vec2(.5))))v*=1.-textureLod(tip,t,log2(max(float(textureSize(tip,0).x)/(2.*p[i].w*dim.x),1.))).r; } v=1.-v; if(v<=0.)discard; o=vec4(v); }`],
+  // the brush ring on the other side, over the flat picture
+  ringTwin: [`#version 300 es
+   layout(location=0) in vec2 uv; layout(location=1) in vec2 mu; uniform vec4 box; out vec2 M; void main(){ M=mu; gl_Position=vec4(box.xy+uv*box.zw,0,1); }`, H + `in vec2 M; uniform vec4 ring; uniform vec2 dim; out vec4 o; void main(){ float d=length((M-ring.xy)*vec2(1.,dim.y/dim.x)),w=max(fwidth(d),1e-6),q=1.-smoothstep(w*.8,w*1.9,abs(d-ring.w)),q2=(1.-smoothstep(w*1.6,w*3.,abs(d-ring.w)))*.6; float a=max(q,q2); if(a<=0.)discard; o=vec4(mix(vec3(.14,.17,.38),vec3(1.),q)*a,a); }`],
   // a stencil, moved from its own layout to the layout of this horse
   stencil: [`#version 300 es
    layout(location=0) in vec2 uv; layout(location=1) in vec2 su; out vec2 S; void main(){ S=su; gl_Position=vec4(uv*2.-1.,0,1); }`, H + `in vec2 S; uniform sampler2D img; out vec4 o; void main(){ o=vec4(texture(img,S).r); }`],
@@ -101,7 +109,7 @@ const PROG = {
   sel: [UVV, H + `in vec3 P,N; in vec2 T; uniform mat4 vp; uniform sampler2D poly,pos; uniform vec2 scr; uniform float sym,lim; out vec4 o;
    float f(vec3 p){ vec4 c=vp*vec4(p,1); if(c.w<=0.)return 0.; vec2 s=c.xy/c.w*.5+.5; if(any(greaterThan(abs(s-.5),vec2(.5))))return 0.; float q=texture(poly,vec2(s.x,1.-s.y)).r; if(q<=0.)return 0.; ivec2 x=ivec2(s*scr); float d=1e9; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec4 a=texelFetch(pos,clamp(x+ivec2(i,j),ivec2(0),ivec2(scr)-1),0); if(a.w>0.)d=min(d,length(a.xyz-p)); } return d<lim?q:0.; }
    void main(){ float v=f(P); if(sym>.5)v=max(v,f(P*vec3(-1,1,1))); o=vec4(v); }`],
-  selFlat: [QUAD, H + `uniform sampler2D poly; uniform vec2 dim; out vec4 o; void main(){ o=vec4(texture(poly,gl_FragCoord.xy/dim).r); }`],
+  selFlat: [FLATV, H + `in vec2 X; uniform sampler2D poly; uniform vec2 dim; out vec4 o; void main(){ o=vec4(texture(poly,X/dim).r); }`],
   selMix: [QUAD, H + `uniform sampler2D a,b; uniform int m; out vec4 o; void main(){ ivec2 x=ivec2(gl_FragCoord.xy); float p=texelFetch(a,x,0).r,q=texelFetch(b,x,0).r; o=vec4(m==1?max(p,q):m==2?p*(1.-q):m==3?1.-p:q); }`],
   // fill: everything, or only colours close to the one clicked
   fill: [UVV, H + `in vec3 P,N; in vec2 T; ${NOISE} uniform sampler2D img; uniform vec3 ref; uniform float tol,size; uniform int type; out vec4 o;
@@ -131,7 +139,7 @@ const PROG = {
   morph: [UVV, H + `in vec3 P,N; in vec2 T; uniform vec4 c; uniform vec3 v,q; uniform float sym,both; out vec4 o;
    vec4 one(vec3 x,vec3 m,vec3 a,vec3 b){ float k=length(x-c.xyz)/c.w; if(k>=1.)return vec4(0); float w=1.-k*k; w*=w*(both>.5?1.:smoothstep(-.25,.15,dot(m,q))); float A=dot(a,a),B=dot(a,b),C=dot(b,b),D=A*C-B*B; if(w<=0.||D<=1e-6*A*C)return vec4(0); vec2 g=vec2(dot(a,v),dot(b,v)),d=vec2(C*g.x-B*g.y,A*g.y-B*g.x)/D; float l=length(d); if(l>64.)d*=64./l; return vec4(d*w*w,0,w); }
    void main(){ vec3 a=dFdx(P),b=dFdy(P),m=normalize(N),s=vec3(-1,1,1); o=one(P,m,a,b); if(sym>.5)o+=one(P*s,m*s,a*s,b*s); if(o.a<=0.)discard; }`],
-  morphFlat: [QUAD, H + `uniform vec4 c; uniform vec3 v; uniform vec2 dim; out vec4 o; void main(){ float k=length(gl_FragCoord.xy-c.xy*dim)/(c.w*dim.x),w=max(1.-k*k,0.); w*=w; o=vec4(v.xy*dim*w*w,0,w); }`],
+  morphFlat: [FLATV, H + `in vec2 X; uniform vec4 c; uniform vec3 v; uniform vec2 dim; out vec4 o; void main(){ float k=length(X-c.xy*dim)/(c.w*dim.x),w=max(1.-k*k,0.); w*=w; mat2 J=mat2(dFdx(X),dFdy(X)); vec2 q=v.xy*dim; float D=determinant(J); if(abs(D)>1e-4)q=inverse(J)*q; o=vec4(q*w*w,0,w); }`],
   // step 2: add that to what this drag did before. off = where every pixel comes from, as a distance
   morphAdd: [QUAD, H + `uniform sampler2D off,by,mk,sl; uniform usampler2D edge; uniform float useEdge,mkOn,slOn; out vec4 o; vec2 at(ivec2 p){ return texelFetch(off,clamp(p,ivec2(0),textureSize(off,0)-1),0).xy; }
    void main(){ ivec2 x=ivec2(gl_FragCoord.xy),z=textureSize(off,0),s=x; vec2 was=at(x); o=vec4(was,0,0); if(useEdge>.5){ uvec4 e=texelFetch(edge,x,0); if(e.x==0u)return; s=ivec2(e.xy)-1; } vec4 t=texelFetch(by,s,0); if(t.a<1e-5)return; float i=1.; if(mkOn!=0.){ float q=texelFetch(mk,x,0).r; i=mkOn<0.?1.-q:q; } if(slOn>0.)i*=texelFetch(sl,x,0).r; vec2 d=t.xy/t.a*i; if(d==vec2(0))return;
@@ -160,12 +168,28 @@ const PROG = {
   wire: [`#version 300 es
    layout(location=2) in vec2 uv; uniform vec4 box; void main(){ gl_Position=vec4(box.xy+uv*box.zw,0,1); }`, H + `out vec4 o; void main(){ o=vec4(.9,.23,.72,1.)*.35; }`],
 };
+// the second one is no longer offered; layers of older paintings that have it keep their look
 export const BLENDS = ['Normal', 'Keep coat detail', 'Darken (multiply)', 'Lighten (screen)', 'Contrast (overlay)', 'Colour only'];
 const mul = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; };
 const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const look = (e, t) => { const z = norm(e.map((x, i) => x - t[i])), x = norm(cross([0, 1, 0], z)), y = cross(z, x); return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]); };
 const persp = (f, a, n, r) => { const t = 1 / Math.tan(f / 2); return new Float32Array([t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0]); };
 
+for (const n of ['dabFlat', 'tipFlat', 'selFlat', 'morphFlat']) PROG[n + '2'] = [TWINV, PROG[n][1]];
+// the two sides of a horse. For the triangles of these parts: [place on the picture, place of the opposite point] for each corner. Triangles with nothing opposite (a mane that lies on one side) are left out
+export function twinOf(M, L) {
+  const {V, I} = M, T = []; for (const p of L) for (let t = p.s; t < p.s + p.c; t += 3) { const c = [0, 1, 2].map(k => { const i = I[t + k] * 8; return [V[i], V[i + 1], V[i + 2], V[i + 3], V[i + 4], V[i + 5], V[i + 6], V[i + 7]]; }), a = c[0], b = c[1].map((v, i) => v - a[i]), e = c[2].map((v, i) => v - a[i]), n = norm([3, 4, 5].map(i => c[0][i] + c[1][i] + c[2][i])), bb = b[0] * b[0] + b[1] * b[1] + b[2] * b[2], ee = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], be = b[0] * e[0] + b[1] * e[1] + b[2] * e[2]; T.push({c, a, b, e, n, bb, ee, be, D: bb * ee - be * be, hair: p.kind === 'hair'}); }
+  const S = .05, G = new Map(), cell = v => Math.floor(v / S), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
+  T.forEach((t, i) => { if (t.D < 1e-16) return; const lo = [0, 1, 2].map(k => cell(Math.min(t.c[0][k], t.c[1][k], t.c[2][k]))), hi = [0, 1, 2].map(k => cell(Math.max(t.c[0][k], t.c[1][k], t.c[2][k]))); for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = key(x, y, z), g = G.get(k); if (g) g.push(i); else G.set(k, [i]); } });
+  const uv = (t, x, y, z) => { const dx = x - t.a[0], dy = y - t.a[1], dz = z - t.a[2], pb = dx * t.b[0] + dy * t.b[1] + dz * t.b[2], pe = dx * t.e[0] + dy * t.e[1] + dz * t.e[2]; return [(pb * t.ee - pe * t.be) / t.D, (pe * t.bb - pb * t.be) / t.D]; };
+  // how far a point is from the triangle
+  const far = (t, x, y, z) => { let [u, v] = uv(t, x, y, z), m = 1e9; const at = (u, v) => Math.hypot(t.a[0] + t.b[0] * u + t.e[0] * v - x, t.a[1] + t.b[1] * u + t.e[1] * v - y, t.a[2] + t.b[2] * u + t.e[2] * v - z); if (u >= 0 && v >= 0 && u + v <= 1) return at(u, v); const q = Math.max(0, Math.min(1, ((x - t.a[0]) * t.b[0] + (y - t.a[1]) * t.b[1] + (z - t.a[2]) * t.b[2]) / t.bb)), r = Math.max(0, Math.min(1, ((x - t.a[0]) * t.e[0] + (y - t.a[1]) * t.e[1] + (z - t.a[2]) * t.e[2]) / t.ee)), f = [0, 1, 2].map(i => t.e[i] - t.b[i]), w = Math.max(0, Math.min(1, ((x - t.a[0] - t.b[0]) * f[0] + (y - t.a[1] - t.b[1]) * f[1] + (z - t.a[2] - t.b[2]) * f[2]) / (f[0] * f[0] + f[1] * f[1] + f[2] * f[2]))); m = Math.min(at(q, 0), at(0, r), at(1 - w, w)); return m; };
+  const out = []; for (const t of T) {
+    const c = t.c, x = -(c[0][0] + c[1][0] + c[2][0]) / 3, y = (c[0][1] + c[1][1] + c[2][1]) / 3, z = (c[0][2] + c[1][2] + c[2][2]) / 3; let best = null, m = t.hair ? .07 : .12;
+    for (const w of t.hair ? [1] : [1, 5]) { if (best) break; if (w > 1) m = .3; for (let i = cell(x) - w; i <= cell(x) + w; i++) for (let j = cell(y) - w; j <= cell(y) + w; j++) for (let k = cell(z) - w; k <= cell(z) + w; k++) for (const q of G.get(key(i, j, k)) || []) { const o = T[q], turn = 1 - (o.n[1] * t.n[1] + o.n[2] * t.n[2] - o.n[0] * t.n[0]); if (turn * .05 >= m) continue; const s = far(o, x, y, z) + turn * .05; if (s < m) { m = s; best = o; } } }
+    if (best) for (const p of c) { const [u, v] = uv(best, -p[0], p[1], p[2]); out.push(p[6], p[7], best.a[6] + best.b[6] * u + best.e[6] * v, best.a[7] + best.b[7] * u + best.e[7] * v); }
+  } return new Float32Array(out);
+}
 export class Engine {
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', {antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance'});
@@ -245,8 +269,8 @@ export class Engine {
     this.dirty = true; const plain = d.tune.every(x => !x); if (plain && !d.layers.length) { this.free(d.final); d.final = null; return; }
     if (!d.final) d.final = this.tex(d.w, d.h, 'RGBA8', true); let ref = d.base;
     if (!plain) { d.tuned = d.tuned || this.tex(d.w, d.h, 'RGBA8', true); const k = d.tune.join(); if (d.tuneKey !== k) { this.pass('tune', {a: d.base.t, g: d.tune}, d.tuned); this.mips(d.tuned); d.tuneKey = k; } ref = d.tuned; }
-    const L = d.layers.filter(l => l.on && l.op > 0 && !l.fa); let from = ref;
-    L.forEach((l, i) => { const to = i === L.length - 1 ? d.final : this.temp(d.w, d.h, i % 2 ? 'c2' : 'c1', 'RGBA8'); this.pass('blend', {b: from.t, c: (over && over.l === l ? over.x : l.x).t, ref: ref.t, op: l.op, m: l.mode}, to); from = to; });
+    const L = d.layers.filter(l => l.on && l.op > 0 && !l.fa); let from = ref, under;   // under: what a layer lies on, with everything painted below it
+    L.forEach((l, i) => { const to = i === L.length - 1 ? d.final : this.temp(d.w, d.h, i % 2 ? 'c2' : 'c1', 'RGBA8'); if (l.mode === 1 && from !== ref) { under = this.temp(d.w, d.h, 'under', 'RGBA8', true); this.pass('copy', {a: from.t}, under); this.mips(under); } else under = ref; this.pass('blend', {b: from.t, c: (over && over.l === l ? over.x : l.x).t, ref: under.t, op: l.op, m: l.mode}, to); from = to; });
     if (!L.length) this.pass('copy', {a: ref.t}, d.final); this.mips(d.final);
   }
   // nearest used pixel, so paint runs a little over the edge of every piece of the picture and no seams show
@@ -261,6 +285,17 @@ export class Engine {
   draw(L, M = this.scene.mesh) { const gl = this.gl; gl.bindVertexArray(M.vao); for (const p of L) gl.drawElements(gl.TRIANGLES, p.c, gl.UNSIGNED_INT, p.s * 4); }
   // paint both sides? For stamps with letters the other side is turned over again, so they can be read there too
   both2() { return this.sym ? 1 : 0; }
+  // for every triangle of this picture: where on the picture the opposite side of the horse is. Made once for each model
+  twin(d) {
+    const M = this.scene.mesh, L = this.scene.parts.filter(p => p.on && p.doc === d && !p.glow), k = L.map(p => p.s).join(); M.twins ||= new Map(); let t = M.twins.get(k); if (t !== undefined) return t; const gl = this.gl, a = twinOf(M, L); if (!a.length) { M.twins.set(k, null); return null; }
+    t = {vao: gl.createVertexArray(), n: a.length / 4}; gl.bindVertexArray(t.vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); for (const l of [0, 1]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 16, l * 8); } gl.bindVertexArray(null); M.twins.set(k, t); return t;
+  }
+  // a flat tool (n) once more on the other side, added to x. how: the way it is added, as [equation, from, to]
+  other(d, n, U, x, fmt, how) {
+    const t = this.sym && this.twin(d); if (!t) return; const gl = this.gl, a = this.temp(d.w, d.h, 'twinA' + fmt, fmt), b = this.temp(d.w, d.h, 'twinB' + fmt, fmt), e = this.edges(d), sum = fmt !== 'R8';
+    this.into(a); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendEquation(sum ? gl.FUNC_ADD : gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(t.vao); this.use(n + '2', U); gl.drawArrays(gl.TRIANGLES, 0, t.n);
+    this.pass('spreadAll', {a: a.t, edge: e.t}, b); this.into(x); gl.enable(gl.BLEND); gl.blendEquation(how[0]); gl.blendFunc(how[1], how[2]); gl.bindVertexArray(this.vao0); this.use('copy', {a: b.t}); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+  }
   // ---- strokes. o = {tool, color, op, hard, type, size, both, flat}
   begin(d, o) {
     const gl = this.gl; if (!d.layers.length || d.layers[d.active].pic) this.layer(d, 'Paint ' + (d.layers.length + 1)); const l = d.layers[d.active]; this.into(this.temp(d.w, d.h, 'stroke', 'R8')); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); let soft = null;
@@ -295,7 +330,7 @@ export class Engine {
     for (let i = 0; i < Q.length; i += 23) {
       const part = Q.slice(i, i + 24); if (i && part.length < 2) break; const p = new Float32Array(96), q = new Float32Array(72); part.forEach((x, j) => { p.set([...x.p, x.r], j * 4); q.set(x.n || [0, 1, 0], j * 3); });
       const U = {p, q, n: part.length, type: o.type, hard: o.hard, size: o.size, sym: this.both2(), both: o.both ? 1 : 0, dim: [d.w, d.h]};
-      if (o.flat) { gl.bindVertexArray(this.vao0); this.use('dabFlat', U); gl.drawArrays(gl.TRIANGLES, 0, 3); } else { this.use('dab', U); this.draw(this.live().filter(x => x.doc === d)); }
+      if (o.flat) { gl.bindVertexArray(this.vao0); this.use('dabFlat', U); gl.drawArrays(gl.TRIANGLES, 0, 3); const x = this.temp(d.w, d.h, 'stroke', 'R8'); this.other(d, 'dabFlat', U, x, 'R8', [gl.MAX, gl.ONE, gl.ONE]); this.into(x); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); } else { this.use('dab', U); this.draw(this.live().filter(x => x.doc === d)); }
     }
     gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); this.applyStroke();
   }
@@ -310,7 +345,7 @@ export class Engine {
     if (!s.any) { s.any = true; s.a = this.tex(d.w, d.h, 'RG32F'); s.b = this.tex(d.w, d.h, 'RG32F'); d.base = this.tex(d.w, d.h, 'RGBA8', true); for (const l of s.L) l.x = this.tex(d.w, d.h); }
     for (const x of Q) {
       const U = {c: [...x.p, x.r], v: x.v, q: x.n || [0, 1, 0], sym: this.both2(), both: o.both ? 1 : 0, dim: [d.w, d.h]};
-      if (o.flat) this.pass('morphFlat', U, by); else { this.into(by); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); this.use('morph', U); this.draw(this.live().filter(p => p.doc === d)); gl.disable(gl.BLEND); }
+      if (o.flat) { this.pass('morphFlat', U, by); this.other(d, 'morphFlat', U, by, 'RGBA16F', [gl.FUNC_ADD, gl.ONE, gl.ONE]); } else { this.into(by); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); this.use('morph', U); this.draw(this.live().filter(p => p.doc === d)); gl.disable(gl.BLEND); }
       this.pass('morphAdd', {off: s.a.t, by: by.t, edge: edge.t, useEdge: o.flat ? 0 : 1, ...s.mask, ...sel}, s.b); [s.a, s.b] = [s.b, s.a];
     }
     this.pass('moved', {a: s.old[0].t, off: s.a.t}, d.base); this.mips(d.base); s.L.forEach((l, i) => this.pass('moved', {a: s.old[i + 1].t, off: s.a.t}, l.x)); d.tuneKey = null; this.compose(d);
@@ -328,7 +363,7 @@ export class Engine {
     for (let i = 0; i < Q.length; i += 24) {
       const part = Q.slice(i, i + 24), p = new Float32Array(96), q = new Float32Array(72), u = new Float32Array(72); part.forEach((x, j) => { p.set([...x.p, x.r], j * 4); q.set(x.n || [0, 0, 1], j * 3); u.set(x.u, j * 3); });
       const U = {tip: o.tip.t, p, q, u, n: part.length, hard: o.hard, sym: this.both2(), both: o.both ? 1 : 0, letters: o.letters ? 1 : 0, dim: [d.w, d.h]};
-      if (o.flat) { gl.bindVertexArray(this.vao0); this.use('tipFlat', U); gl.drawArrays(gl.TRIANGLES, 0, 3); } else { this.use('tip', U); this.draw(this.live().filter(x => x.doc === d)); }
+      if (o.flat) { gl.bindVertexArray(this.vao0); this.use('tipFlat', U); gl.drawArrays(gl.TRIANGLES, 0, 3); const x = this.temp(d.w, d.h, 'stroke', 'R8'); this.other(d, 'tipFlat', o.letters ? {...U, turned: 1} : U, x, 'R8', [gl.FUNC_ADD, gl.ONE, gl.ONE_MINUS_SRC_COLOR]); this.into(x); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); } else { this.use('tip', U); this.draw(this.live().filter(x => x.doc === d)); }
     }
     gl.disable(gl.BLEND); this.applyStroke();
   }
@@ -355,7 +390,7 @@ export class Engine {
     const gl = this.gl, img = this.tipTex(poly), H = flatDoc ? null : this.probe(), docs = flatDoc ? [flatDoc] : [...new Set(this.live().map(p => p.doc))], m = H && this.mats(H.w, H.h), dist = this.cam.dist; this.sels ||= new Set(); if (!mode) this.deselect();
     for (const d of docs) {
       const t = this.temp(d.w, d.h, 'mask', 'R8'), e = this.temp(d.w, d.h, 'mask2', 'R8'), edge = flatDoc ? null : this.edges(d);
-      if (flatDoc) this.pass('selFlat', {poly: img.t, dim: [d.w, d.h]}, e); else { this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST); this.use('sel', {vp: m.vp, poly: img.t, pos: this.pb.A.t, scr: [H.w, H.h], sym: this.both2(), lim: .012 + dist * .56 / H.h * 4}); this.draw(this.live().filter(p => p.doc === d)); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); this.pass('spread', {a: t.t, edge: edge.t}, e); }
+      if (flatDoc) { const U = {poly: img.t, dim: [d.w, d.h]}; this.pass('selFlat', U, e); this.other(d, 'selFlat', U, e, 'R8', [gl.MAX, gl.ONE, gl.ONE]); } else { this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST); this.use('sel', {vp: m.vp, poly: img.t, pos: this.pb.A.t, scr: [H.w, H.h], sym: this.both2(), lim: .012 + dist * .56 / H.h * 4}); this.draw(this.live().filter(p => p.doc === d)); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); this.pass('spread', {a: t.t, edge: edge.t}, e); }
       const n = this.soft8(d.w, d.h); this.pass('selMix', {a: (d.sel || this.blank()).t, b: e.t, m: d.sel ? mode : mode === 2 ? 2 : 0}, n); this.free(d.sel); d.sel = n; n.none = this.empty(n); this.sels.add(d);
     } this.free(img); this.dirty = true;
   }
@@ -449,7 +484,8 @@ export class Engine {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.stale = this.dirty = true; } if (!this.dirty && !force) return; this.dirty = false;
     const d = this.flat.doc; if (!this.flat.on || !d) return this.view(null, w, h, [0, 0, 0, 0], !this.fullLight);
     const b = this.flatBox(d), W = this.canvas.clientWidth, K = this.canvas.clientHeight, box = [b.x / W * 2 - 1, 1 - b.y / K * 2, b.w / W * 2, -b.h / K * 2], g = this.ring, mv = this.maskView(d); this.into(null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.vao0);
-    this.use('flat', {box, map: this.picture(d).t, ring: g && g.flat ? [...g.uv, 0, g.r] : [0, 0, 0, 0], ...this.tipView(g && g.flat ? g : null), ...mv, ...this.selView(d), dim: [d.w, d.h], al: this.flat.alpha ? 1 : 0, ...this.faOf(d)}); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); if (!this.flat.wire) return;
+    this.use('flat', {box, map: this.picture(d).t, ring: g && g.flat ? [...g.uv, 0, g.r] : [0, 0, 0, 0], ...this.tipView(g && g.flat ? g : null), ...mv, ...this.selView(d), dim: [d.w, d.h], al: this.flat.alpha ? 1 : 0, ...this.faOf(d)}); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    { const t = this.sym && g && g.flat && this.twin(d); if (t) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(t.vao); this.use('ringTwin', {box, ring: [...g.uv, 0, g.r], dim: [d.w, d.h]}); gl.drawArrays(gl.TRIANGLES, 0, t.n); gl.disable(gl.BLEND); } } if (!this.flat.wire) return;
     const M = this.scene.mesh; gl.bindVertexArray(M.vao); if (!M.lines) { const e = new Uint32Array(M.I.length * 2); for (let i = 0; i < M.I.length; i += 3) { const a = M.I[i], c = M.I[i + 1], f = M.I[i + 2]; e.set([a, c, c, f, f, a], i * 2); } M.lines = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, M.lines); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, e, gl.STATIC_DRAW); } else gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, M.lines);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.use('wire', {box}); for (const p of this.live()) if (p.doc === d) gl.drawElements(gl.LINES, p.c * 2, gl.UNSIGNED_INT, p.s * 8); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, M.ib); gl.disable(gl.BLEND);
   }
