@@ -85,10 +85,10 @@ def update(client, placed, sold_out=()):
 
 
 # ---- where the player is, and which release the server gives out
-def _saves(client):
+def _saves(client, friends=False):
     out = []
     for d in (os.path.join(client, '..', 'server'), os.path.join(client, 'server'), os.path.join(client, '..')):
-        for sub in ('saves', 'save', os.path.join('saves', 'accounts')): out += glob.glob(os.path.join(d, sub, '*.json'))
+        for sub in ('saves', 'save', os.path.join('saves', 'accounts'), *([os.path.join('saves', 'friends')] if friends else [])): out += glob.glob(os.path.join(d, sub, '*.json'))
     return sorted({os.path.normpath(f) for f in out}, key=os.path.getmtime, reverse=True)
 
 
@@ -104,7 +104,7 @@ def bought(client):
                 else: look(v)
         elif isinstance(d, list):
             for x in d: look(x)
-    for f in _saves(client):
+    for f in _saves(client, True):              # also the characters of friends who play on this server
         if 'login' in os.path.basename(f).lower(): continue
         try:
             with open(f, encoding='utf8') as x: d = json.load(x)

@@ -7,7 +7,7 @@
 import json, os, re, shutil, struct, zlib, time
 import fit, models, pictures, servers, spacekey, table, texts
 from horses import numbers, B_KEY, ITEM, PONY, SALE, SCENE_OF, SHOWN, STATS, WHOLE, EVENT, PLAN, Game, base, seek
-from packs import MARK
+from packs import MARK, loose
 from scene import Scene
 
 BREED, SIZE = 192, 0x0687B785; U = struct.unpack_from
@@ -68,6 +68,7 @@ class Files:
         with open(p, 'rb') as h: return h.read()
 
     def write(s, files, mark=None):            # our files are exactly these; none: everything as it was
+        loose([s.at(f) for f in {*s.mine.get('files', []), *files} if f != MARK] + [os.path.join(s.client, f) for f in ('Data.cch', 'Data.ccx', 'Data.update')])
         space = any(k.lower().endswith('.pxo') and any(JUMP in t for *_, t, _ in hidden_in(d, TRICK)) for k, d in files.items() if len(d) < 1 << 24)
         if not space: spacekey.put(s.client, False)      # (first: with the program changed and the script gone, a standing horse would say that it cannot jump)
         o = os.path.join(s.keep, 'original'); files = {k: v for k, v in files.items() if k != MARK}; low = {k.lower() for k in files}

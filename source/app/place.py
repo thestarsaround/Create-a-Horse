@@ -475,14 +475,15 @@ class Place:
 
     def repair(s):
         """horses put in by an older version of the app are built anew: some of them stopped the game when they were bought -> how many"""
+        torn = not s.old and s.game.packs.torn and os.path.exists(s.game.table + horses.table.KEEP)      # only ours: the game's list was changed by us
         L = [h for h in s.all() if h.get('as') != SHAPE or not s.own(h) and not os.path.exists(os.path.join(s.dir, str(h['n']), 'made', SHAPE))]
-        if not L or s.waiting: return 0
+        if not L and not torn or s.waiting: return 0
         if running.pid(s.client): s.later(); return 0
         s.say('Repairing the horses you placed')
         with s.lock:
             try: s.write()
             except PermissionError: return 0
-        return len(L)
+        return len(L) or 1
 
     # ---- where the player stands
     def put(s, n, pos=None, turn=None):
@@ -516,6 +517,6 @@ class Place:
                     with s.lock: s.write()
                     break
                 except PermissionError: time.sleep(1)
-                except ValueError as e: s.say(str(e)); break
+                except Exception as e: s.say(str(e)); break
             s.waiting = False
         threading.Thread(target=work, daemon=False).start()
