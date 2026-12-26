@@ -35,9 +35,9 @@ const PROG = {
   show: [MESHV, H + `in vec3 P,N; in vec2 T,T0; uniform sampler2D map; uniform vec3 eye; uniform float cut,flatL,gt; uniform int fk; uniform vec4 mD,mA,mS,mE; uniform vec3 gc; uniform sampler2D fxm,fa; uniform float fxOwn,faOn,faShow,fxcOn; uniform vec3 fxc; uniform vec4 ring; uniform float sym,mkOn,mkT,tipOn,slOn; uniform sampler2D mk,tip,sl; uniform vec3 rr,ru,tc; out vec4 o;
    float mq(vec2 t){ float q=texture(mk,t).r; return mkOn<0.?1.-q:q; } float sq(vec2 t){ return (mkOn!=0.?mq(t):1.)*(slOn>0.?texture(sl,t).r:1.); }
    vec3 line(vec3 k,vec2 a,vec2 b){ if(slOn<=0.&&mkOn==0.)return k; float lo=1.,hi=0.,lo2=1.,hi2=0.; for(int i=0;i<12;i++){ float g=float(i)*.5235988; vec2 d=a*cos(g)+b*sin(g); float q=sq(T+d*2.),r=sq(T+d*3.2); lo=min(lo,q); hi=max(hi,q); lo2=min(lo2,r); hi2=max(hi2,r); } if(hi>=.12&&lo<.12)return mod(gl_FragCoord.x+gl_FragCoord.y,16.)<8.?vec3(1.):vec3(.84,.1,.42); return hi2>=.12&&lo2<.12?mix(k,vec3(.1,.08,.22),.75):k; }
-   float tp(vec3 x,vec3 m,float s){ vec3 d=x-ring.xyz; vec2 t=vec2(dot(d,rr)*s,-dot(d,ru))/ring.w*.5+.5; vec3 f=cross(rr,ru); return any(greaterThan(abs(t-.5),vec2(.5)))?0.:textureLod(tip,t,1.).r*smoothstep(1.,.7,abs(dot(d,f))/ring.w)*smoothstep(-.1,.2,dot(m,f)); }
+   float tp(vec3 x,vec3 m,float s){ vec3 d=x-ring.xyz; vec2 t=vec2(dot(d,rr)*s,-dot(d,ru))/ring.w*.5+.5; vec3 f=cross(ru,rr); return any(greaterThan(abs(t-.5),vec2(.5)))?0.:textureLod(tip,t,1.).r*smoothstep(1.,.7,abs(dot(d,f))/ring.w)*smoothstep(-.1,.2,dot(m,f)); }
    void main(){ vec2 tx=dFdx(T),ty=dFdy(T); vec4 c=texture(map,T); float a=1.; if(cut>1.5){ o=vec4(c.rgb,max(c.r,max(c.g,c.b)))*.9; return; } if(cut>.5){ c.a=min(c.a,textureLod(map,T,0.).a); if(cut>1.1){ vec2 q=1.5/vec2(textureSize(map,0)); c.a=max(c.a,max(max(textureLod(map,T+vec2(q.x,0),0.).a,textureLod(map,T-vec2(q.x,0),0.).a),max(textureLod(map,T+vec2(0,q.y),0.).a,textureLod(map,T-vec2(0,q.y),0.).a))); } a=clamp((c.a-.42)/max(fwidth(c.a),.0001)+.5,0.,1.); if(a<=.02)discard; }
-     vec3 n=normalize(N),v=normalize(eye-P); if(dot(n,v)<0.)n=-n; vec3 L=normalize(vec3(.45,.95,-.25)),F=normalize(v+vec3(0,.35,0));
+     vec3 n=normalize(N),v=normalize(eye-P); if(dot(n,v)<0.)n=-n; vec3 L=normalize(vec3(-.45,.95,-.25)),F=normalize(v+vec3(0,.35,0));
      float s=.5+.5*dot(n,L); s=s*s; float f=max(dot(n,F),0.); vec3 l=vec3(.50,.47,.47)+vec3(.50,.48,.43)*s+vec3(.20,.19,.18)*f; l*=mix(.86,1.,clamp(n.y*.5+.6,0.,1.));
      vec3 C=mix(l,vec3(1),flatL); if(fk==3)C=clamp(C+gc,0.,1.); vec3 k=c.rgb*C,k0=c.rgb*mix(l,vec3(1),flatL); float tm=gt/60.;
      if(fk==1){ vec4 q=texture(fxm,T0); float st=q.r,sm=q.g*2.,fr=1.-dot(v,n),oo=(1./(st+1e-7))*(sm*1.5+.5); vec3 rf=reflect(v,n); float sr=smoothstep(-oo,oo,sin(rf.y*5.))*2.-1.; fr=smoothstep(-oo,oo,sin(fr*16.*(1.-sm*.3)))*2.-1.; float mx=(fr*.5+.5*sr)*.5+.5; k*=mix(vec3(1),mix(vec3(1.3),k,st*mx),st); }   // shine (GLShinyHorseShader)
@@ -70,7 +70,7 @@ const PROG = {
    void main(){ vec2 x=X; float v=0.; for(int i=0;i<n;i++){ int j=max(i-1,0); if(i==0&&n>1)continue; vec2 a=p[j].xy*dim,u=p[i].xy*dim-a; float L=dot(u,u),t=L>1e-6?clamp(dot(x-a,u)/L,0.,1.):0.,r=mix(p[j].w,p[i].w,t)*dim.x,k=length(x-a-u*t); v=max(v,smoothstep(r,r*min(hard,.96),k)); } if(v<=0.)discard; o=vec4(v*grain(vec3(x/dim.x*3.,.37),type,size)); }`],
   // picture brushes and stamps: the picture is laid flat on the skin at every point (q = towards you, u = its top edge)
   tip: [UVV, H + `in vec3 P,N; in vec2 T; uniform sampler2D tip; uniform vec4 p[24]; uniform vec3 q[24],u[24]; uniform int n; uniform float hard,sym,both,letters; out vec4 o;
-   float one(vec3 x,vec3 m,int i,float s,float w){ vec3 d=x-p[i].xyz,f=q[i],a=cross(u[i],f); float r=p[i].w; vec2 t=vec2(dot(d,a)*s,-dot(d,u[i]))/r*.5+.5; if(any(greaterThan(abs(t-.5),vec2(.5))))return 0.; float z=abs(dot(d,f))/r; if(z>1.)return 0.;
+   float one(vec3 x,vec3 m,int i,float s,float w){ vec3 d=x-p[i].xyz,f=q[i],a=cross(f,u[i]); float r=p[i].w; vec2 t=vec2(dot(d,a)*s,-dot(d,u[i]))/r*.5+.5; if(any(greaterThan(abs(t-.5),vec2(.5))))return 0.; float z=abs(dot(d,f))/r; if(z>1.)return 0.;
      return textureLod(tip,t,log2(max(w/(2.*r)*float(textureSize(tip,0).x),1.))).r*smoothstep(1.,.7,z)*(both>.5?1.:smoothstep(-.1,.2,dot(m,f))); }
    void main(){ vec3 m=normalize(N),s=vec3(-1,1,1); float v=1.,w=max(length(dFdx(P)),length(dFdy(P))); for(int i=0;i<n;i++){ v*=1.-one(P,m,i,1.,w); if(sym>.5)v*=1.-one(P*s,m*s,i,letters>.5?-1.:1.,w); } v=1.-v; if(v<=0.)discard; o=vec4(v); }`],
   tipFlat: [FLATV, H + `in vec2 X; uniform sampler2D tip; uniform float turned; uniform vec4 p[24]; uniform vec3 u[24]; uniform int n; uniform vec2 dim; out vec4 o;
@@ -356,7 +356,7 @@ export class Engine {
   // ---- picture brushes: img = grey picture, white = paint
   tipTex(img) { const gl = this.gl, x = this.upload(img, img.width, img.height); gl.bindTexture(gl.TEXTURE_2D, x.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return x; }
   // the picture's top edge for a place on the skin: upright on your screen, then turned by the angle
-  upright(n, a) { const {y, z} = this.axes(), f = v => { const k = dot(v, n); return v.map((x, i) => x - n[i] * k); }; let u = f(y); if (Math.hypot(...u) < .15) u = f(z); u = norm(u); const r = cross(u, n), c = Math.cos(a), s = Math.sin(a); return u.map((x, i) => x * c + r[i] * s); }
+  upright(n, a) { const {y, z} = this.axes(), f = v => { const k = dot(v, n); return v.map((x, i) => x - n[i] * k); }; let u = f(y); if (Math.hypot(...u) < .15) u = f(z); u = norm(u); const r = cross(n, u), c = Math.cos(a), s = Math.sin(a); return u.map((x, i) => x * c + r[i] * s); }
   flushTips() {
     const s = this.st, gl = this.gl, {d, o} = s, Q = o.single ? s.pts.slice(-1) : s.pts; s.pts = []; s.any = true; this.into(this.temp(d.w, d.h, 'stroke', 'R8')); if (o.single) gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
     gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); gl.disable(gl.DEPTH_TEST);
@@ -411,9 +411,11 @@ export class Engine {
     const keep = this.show; this.show = {body: keep.body && kinds.includes('body'), hair: keep.hair && kinds.includes('hair')}; this.stale = true;   // the mane does not hide the coat below it
     try { const H = this.probe(), m = this.mats(H.w, H.h); for (const d of new Set(this.live().filter(p => !p.glow).map(p => p.doc))) { const t = this.temp(d.w, d.h, 'land', 'RGBA8'), x = this.tex(d.w, d.h), e = this.edges(d); this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); this.use('land', {vp: m.vp, img: img.t, pos: this.pb.A.t, scr: [H.w, H.h], mx, my, sym: this.both2(), lim: .012 + this.cam.dist * .56 / H.h * 4}); this.draw(this.live().filter(p => p.doc === d)); this.pass('spreadAll', {a: t.t, edge: e.t}, x); out.push([d, x]); } } finally { this.show = keep; this.stale = this.dirty = true; } return out;
   }
-  // ---- picture layers. img = {w, h, px: colours already multiplied by how much they cover}; at = where it lies: c middle, x y z the way it looks, s its longer side, a turned by, f -1 flipped
-  picAxes(at) { const c = Math.cos(at.a), s = Math.sin(at.a); return {ax: at.x.map((v, i) => (v * c - at.y[i] * s) * at.f), ay: at.x.map((v, i) => v * s + at.y[i] * c)}; }
-  picSize(img, at) { const k = at.s / Math.max(img.w, img.h); return [img.w * k, img.h * k]; }
+  // ---- picture layers. img = {w, h, px: colours already multiplied by how much they cover}; at = where it lies: c middle, x y z the way it looks, s its longer side, a turned by, f -1 flipped left to right, v -1 upside down, w h how far it is stretched to the sides and upwards
+  // pictures from before version 1.10 were laid on a horse shown the wrong way round. This keeps them exactly where and how they are on the texture
+  picOld(at) { const {x, y, z} = at; return dot(cross(x, y), z) > 0 ? {...at, x: x.map(v => -v), f: -at.f, a: -at.a} : at; }
+  picAxes(at) { const c = Math.cos(at.a), s = Math.sin(at.a); return {ax: at.x.map((v, i) => (v * c - at.y[i] * s) * at.f), ay: at.x.map((v, i) => (v * s + at.y[i] * c) * (at.v || 1))}; }
+  picSize(img, at) { const k = at.s / Math.max(img.w, img.h); return [img.w * k * (at.w || 1), img.h * k * (at.h || 1)]; }
   picTex(img) {
     this.pics ||= new Map(); let x = this.pics.get(img); if (x) return x; const gl = this.gl; if (this.pics.size > 5) { const [k, o] = this.pics.entries().next().value; this.free(o); this.pics.delete(k); }
     x = this.upload(img.px, img.w, img.h); for (const t of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, t, gl.CLAMP_TO_EDGE); this.pics.set(img, x); return x;
@@ -425,7 +427,7 @@ export class Engine {
       const vp = new Float32Array([x[0] / R, y[0] / R, -z[0] / far, 0, x[1] / R, y[1] / R, -z[1] / far, 0, x[2] / R, y[2] / R, -z[2] / far, 0, -dot(c, x) / R, -dot(c, y) / R, dot(c, z) / far, 1]);
       const pos = this.temp(N, N, 'front', 'RGBA32F'); if (!pos.z) { pos.z = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, pos.z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, N, N); gl.bindFramebuffer(gl.FRAMEBUFFER, pos.f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pos.z); }
       this.into(pos); gl.depthMask(true); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); for (const p of this.live()) if (p.kind === mine[0].kind && !p.glow) { this.use('front', {vp, map: p.doc.base.t, cut: p.cut ? 1 : 0}); this.draw([p]); }
-      const t = this.temp(d.w, d.h, 'land', 'RGBA8'); this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.DEPTH_TEST); this.use('decal', {vp, img: tex.t, pos: pos.t, c, z, ...this.picAxes(at), size, two: mine[0].kind === 'hair' ? 1 : 0, lim: .012 + R * 8 / N, deep: .15 + at.s * .5}); this.draw(mine); this.pass('spreadAll', {a: t.t, edge: edge.t}, l.x); l.shown = l.pic; return true;
+      const t = this.temp(d.w, d.h, 'land', 'RGBA8'); this.into(t); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.disable(gl.DEPTH_TEST); this.use('decal', {vp, img: tex.t, pos: pos.t, c, z, ...this.picAxes(at), size, two: mine[0].kind === 'hair' ? 1 : 0, lim: .012 + R * 8 / N, deep: .15 + Math.max(...size) * .5}); this.draw(mine); this.pass('spreadAll', {a: t.t, edge: edge.t}, l.x); l.shown = l.pic; return true;
     } finally { this.show = keep; this.dirty = true; }
   }
   // what is under this point of the view, looking only at the coat or only at the hair
@@ -452,8 +454,9 @@ export class Engine {
   end() { const s = this.st; if (!s) return null; if (s.morph) return this.endMorph(); this.flush(); this.st = null; this.free(s.keep); if (!s.any) { this.free(s.x); return null; } const old = s.l.x; s.l.x = s.x; s.d.painted = true; return {d: s.d, l: s.l, old}; }   // returns what undo needs
   pixel(d, u, v) { const gl = this.gl, x = this.picture(d), o = new Uint8Array(4), w = t => Math.min(Math.max(t - Math.floor(t), 0), .99999); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.readPixels(Math.floor(w(u) * x.w), Math.floor(w(v) * x.h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); return o; }
   // ---- camera and what is under the pointer
-  mats(w, h) { const c = this.cam, e = [c.at[0] + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw), c.at[1] + c.dist * Math.sin(c.pitch), c.at[2] - c.dist * Math.cos(c.pitch) * Math.cos(c.yaw)]; const vp = mul(persp(.55, w / h, c.dist / 60 + .02, c.dist * 4 + 12), look(e, c.at)); return {eye: e, vp: this.mirror ? mul(new Float32Array([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), vp) : vp}; }
-  axes() { const e = this.mats(1, 1).eye, z = norm(e.map((x, i) => x - this.cam.at[i])), x = norm(cross([0, 1, 0], z)); return {x: this.mirror ? x.map(v => -v) : x, y: cross(z, x), z}; }
+  // The game counts left and right the other way round than WebGL does. So the picture of the horse is turned over here, or it would be a mirror image of the one in the game.
+  mats(w, h) { const c = this.cam, e = [c.at[0] - c.dist * Math.cos(c.pitch) * Math.sin(c.yaw), c.at[1] + c.dist * Math.sin(c.pitch), c.at[2] - c.dist * Math.cos(c.pitch) * Math.cos(c.yaw)]; const vp = mul(persp(.55, w / h, c.dist / 60 + .02, c.dist * 4 + 12), look(e, c.at)); return {eye: e, vp: !this.mirror ? mul(new Float32Array([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), vp) : vp}; }
+  axes() { const e = this.mats(1, 1).eye, z = norm(e.map((x, i) => x - this.cam.at[i])), x = norm(cross([0, 1, 0], z)); return {x: this.mirror ? x : x.map(v => -v), y: cross(z, x), z}; }
   frame(box, aspect, yaw, pitch, pad = 1.1) {
     const c = this.cam; if (yaw !== undefined) { c.yaw = yaw; c.pitch = pitch; } c.at = box.lo.map((x, i) => (x + box.hi[i]) / 2); const {x, y, z} = this.axes(), t = Math.tan(.275); let D = .1;
     for (let i = 0; i < 8; i++) { const p = [0, 1, 2].map(j => (i >> j & 1 ? box.hi[j] : box.lo[j]) - c.at[j]); D = Math.max(D, dot(p, z) + Math.abs(dot(p, y)) / t, dot(p, z) + Math.abs(dot(p, x)) / t / aspect); } c.dist = D * pad; this.stale = this.dirty = true;

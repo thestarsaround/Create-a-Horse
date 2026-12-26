@@ -52,10 +52,13 @@ def act(what, q, b):
     with WORK:
         try:
             if what == 'add': F = dict(unpack(b)); n = g.add(json.loads(F.pop('horse')), F); return dict(n=n, placed=g.list(), sale=g.next_sale(), breeds=g.game.breed_list(), mine=g.load(n).get('sale'))
+            if what == 'details': return g.details(int(q['n']))
+            if what == 'edit': F = dict(unpack(b)); w = g.edit(int(q['n']), json.loads(F.pop('horse')), F); return dict(placed=g.list(), sale=g.next_sale(), breeds=g.game.breed_list(), written=w)
             if what == 'put': r = g.put(int(q['n'])); return dict(r, placed=g.list())
             if what == 'market': return g.markets(int(q.get('n') or 0) or None)
             if what == 'sell': w = g.sell(int(q['n']), json.loads(bytes(b))); return dict(placed=g.list(), written=w)
-            if what == 'remove': w = g.remove([int(n) for n in q['n'].split(',')], q.get('files') == '1', int(q.get('release') or 0) or None); return dict(placed=g.list(), sale=g.next_sale(), written=w)
+            if what == 'erase': n = g.erase([int(n) for n in q['n'].split(',') if n], q.get('every') == '1'); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), written=True, taken=n)
+            if what == 'remove': w = g.remove([int(n) for n in q['n'].split(',')], q.get('files') == '1', int(q.get('release') or 0) or None); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), written=w)
             if what == 'world': return g.around()
             if what == 'clear': w = g.clear(json.loads(bytes(b)), q.get('files') == '1', int(q.get('release') or 0) or None); return dict(g.around(), written=w)
             if what == 'everywhere': w = g.everywhere(int(q['n'])); return dict(placed=g.list(), written=w)

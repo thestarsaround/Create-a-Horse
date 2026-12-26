@@ -131,7 +131,7 @@ class Place:
         for m in s.cat.values():
             g = re.match(r'(gh(?:orse)?)(\d+)', m['id']); P = [b['usual'] for b in (L.get('ghorse' + g[2], []) if g else []) if b['usual']]; guess[m['id']] = middle(P) or every
         return dict(path=s.client, year=s.year, old=s.old, magic=not s.old or G.magic, cold=bool(G.cold), pony=not s.old or G.year > 2015, market=s.old or not G.newest, release=s.can_release(), now=servers.release(s.client), live=s.live() is not None,
-                    breeds=B, guess=guess, effects=[k for k in pictures.SHADERS if s.effect(k)], factions=s.factions(T), gear=s.gear(T), server=servers.data_dir(s.client) is not None, placed=s.list(), sale=s.next_sale(), bare=models.bare(s.lib, s.cat))
+                    breeds=B, guess=guess, effects=[k for k in pictures.SHADERS if s.effect(k)], factions=s.factions(T), gear=s.gear(T), server=servers.data_dir(s.client) is not None, placed=s.list(), kept=s.kept(), sale=s.next_sale(), bare=models.bare(s.lib, s.cat))
 
     def next_sale(s):
         """the horse sale number the next horse will get; the same sum as in build()"""
@@ -201,12 +201,79 @@ class Place:
                         with open(os.path.join(d, f['layout'] + '.bin'), 'wb') as x: x.write(zlib.compress(files[f['layout']], 1))
                 w = h.get('new')
                 if w and w.get('like'):        # one of the breeds made here before
-                    o = next(x for x in s.all() if x['n'] == w['like']); h['new'] = dict(o['new'], n=o['new'].get('n', o['n']))
+                    h['new'] = s.made_breed(w['like'])
                 h['pos'] = None; h['native'] = s.same(h); s.keep(h); s.write()
                 with open(os.path.join(s.dir, 'last'), 'w') as x: x.write(str(n))
             except BaseException:
                 shutil.rmtree(d, ignore_errors=True); raise
             return n
+
+    # ---- changing one that is there already
+    @staticmethod
+    def breed_no(h): return (h.get('new') or {}).get('n', h['n'])
+
+    def made_breed(s, k): o = next((x for x in s.all() if x.get('new') and s.breed_no(x) == k), None); return dict(o['new'], n=k) if o else None
+
+    def details(s, n):
+        """everything that was chosen for a placed horse"""
+        h = s.load(n); k = s.breed_no(h); return dict(h, own=k, shared=sum(1 for x in s.all() if x.get('new') and not x.get('gone') and x['n'] != n and s.breed_no(x) == k) if h.get('new') else 0)
+
+    def raw(s, n, name):
+        """a picture (RGBA) or a layout of a placed horse"""
+        F = s.load(n)['forms']; d = os.path.join(s.dir, str(n))
+        if name in [f.get('layout') for f in F]:
+            with open(os.path.join(d, name + '.bin'), 'rb') as x: return zlib.decompress(x.read())
+        if name not in [p.get(k) for f in F for p in f['pics'] for k in ('px', 'extra')]: raise ValueError('This picture is not there any more.')
+        with Image.open(os.path.join(d, name)) as im: return im.convert('RGBA').tobytes()
+
+    def edit(s, n, h, files):
+        """a placed horse gets another look or other details. It keeps its number, its place and its files in the game, so those that players bought change with it -> written now, or when the game is closed"""
+        with s.lock:
+            old = s.load(n); d = os.path.join(s.dir, str(n)); t, back = d + '.new', d + '.old'; O = old['forms']; F = h['forms']; [shutil.rmtree(x, ignore_errors=True) for x in (t, back)]
+            if old.get('gone'): raise ValueError('This horse was deleted.')
+            for f in F:
+                if f['model'] not in s.cat: raise ValueError('This model is not in the library.')
+                for p in f['pics']:
+                    for k in ('px', 'extra'):
+                        if p.get(k): s.fits(files[p[k]], *p[k + '_size'])
+            outline = lambda L: [(f['model'], f.get('style'), f['parts'], [p['px_size'] for p in f['pics']]) for f in L]; bytes_ = lambda k: files[k] if k in files else None
+            shape = json.loads(json.dumps(outline(F))) == outline(O) and all(a.get('layout') == b.get('layout') and (not a.get('layout') or bytes_(a['layout']) == s.raw(n, a['layout'])) for a, b in zip(F, O)); look = shape
+            os.makedirs(t); keep = {}
+            try:
+                for f, o in zip(F, O if shape else [None] * len(F)):
+                    for i, p in enumerate(f['pics']):
+                        q = o['pics'][i] if o else {}
+                        for k in ('px', 'extra'):
+                            if not p.get(k): look = look and not q.get(k); continue
+                            name = '%s.png' % p[k]; b = files[p[k]]
+                            if q.get(k) == name and q.get(k + '_size') == list(p[k + '_size']) and s.raw(n, name) == b: shutil.copyfile(os.path.join(d, name), os.path.join(t, name))
+                            else: look = False; Image.frombytes('RGBA', tuple(p[k + '_size']), b).save(os.path.join(t, name), compress_level=1)
+                            p[k] = name
+                        look = look and p.get('fx') == q.get('fx') and p.get('cut') == q.get('cut') and p.get('preset') == q.get('preset')
+                    if f.get('layout'):
+                        with open(os.path.join(t, f['layout'] + '.bin'), 'wb') as x: x.write(zlib.compress(files[f['layout']], 1))
+                made = os.path.join(d, 'made')      # what stays as it is need not be made again
+                if look and os.path.isdir(made): shutil.copytree(made, os.path.join(t, 'made'))
+                elif shape and os.path.exists(os.path.join(made, SHAPE)): os.makedirs(os.path.join(t, 'made')); shutil.copyfile(os.path.join(made, SHAPE), os.path.join(t, 'made', SHAPE))
+                w = h.get('new'); new = dict(old, **{k: h.get(k) for k in ('name', 'breed', 'new', 'price', 'release', 'set', 'forms')}); others = [x for x in s.all() if x['n'] != n and x.get('new')]
+                if w and w.get('like'): new['new'] = s.made_breed(w['like'])
+                elif w:
+                    if w.get('n') is None and any(s.breed_no(x) == n for x in others): w['n'] = 100000 + n      # its number is the name of a breed other horses still have
+                    for x in others:           # a breed made here has one name and one text, whichever horse it was changed at
+                        if s.breed_no(x) == s.breed_no(new) and dict(x['new'], n=0) != dict(w, n=0): keep[x['n']] = x['new']; s.keep(dict(x, new=dict(w, n=s.breed_no(new))))
+                if new.get('market'): new['release'] = None
+                elif new.get('release') != old.get('release'): new['not'] = []
+                b = next((x for x in s.game.breed_list() if x['id'] == new.get('breed')), None); new['breed_name'] = new['new']['name'] if new.get('new') else b['name'] if b else old.get('breed_name', ''); new['changed'] = True; new['wore'] = sorted({*(old.get('wore') or []), *(int(v) for k, v in ((old.get('native') or {}).get('items') or {}).items() if int(k) in (11, 12)), *(v for k, v in (old.get('wears') or {}).items() if k != 'manes' and v)})
+                os.replace(d, back); os.replace(t, d)
+                if old.get('native'): new['native'] = s.same(new)
+                else: new['ours'] = True; new['native'] = None; new['as'] = SHAPE      # it never turns into one of the game's own: those that were bought have our coat
+                if not new['native']: new['ours'] = True
+                s.keep(new); done = s.soon()
+            except BaseException:
+                if os.path.isdir(back): shutil.rmtree(d, ignore_errors=True); os.replace(back, d)
+                for i, x in keep.items(): s.keep(dict(s.load(i), new=x))
+                shutil.rmtree(t, ignore_errors=True); raise
+            shutil.rmtree(back, ignore_errors=True); return done
 
     # ---- the horse market
     def stall(s):
@@ -249,6 +316,30 @@ class Place:
             L = s.sold(); s.stall().tidy(L) if L else None
             for h in L: s.keep(h)
             return s.soon()
+
+    def erase(s, L, every=False):
+        """placed horses go for good, with every file of theirs, also those that players bought. every: those that were deleted before too, but stayed because somebody has one -> how many players' horses went"""
+        with s.lock:
+            s.free(); H = [h for h in s.all() if h['n'] in L or every and h.get('gone')]; sales = [h['sale'] for h in H if h.get('sale')]
+            if servers.open_still(s.client): raise ValueError('Something still works with your game: most likely the window of its server or its launcher. Close it first. It remembers the horses of the players and would bring the deleted ones back.')
+            servers.purge(s.client, sales, True); last = s.last(); away = []; root = os.path.join(s.client, FOLDER, 'erased'); shutil.rmtree(root, ignore_errors=True); os.makedirs(root); stalls = {x['n']: x['market'] for x in s.sold() if x not in H}
+            try:
+                for h in H: os.replace(os.path.join(s.dir, str(h['n'])), os.path.join(root, str(h['n']))); away.append(h['n'])
+                R = s.sold(); s.stall().tidy(R) if R else None
+                for h in R: s.keep(h)
+                keep = s.all(); s.write(keep_folder=True); n = servers.purge(s.client, sales)
+            except BaseException:
+                for i in away: os.replace(os.path.join(root, str(i)), os.path.join(s.dir, str(i)))
+                for i, m in stalls.items(): s.keep(dict(s.load(i), market=m))
+                shutil.rmtree(root, ignore_errors=True); s.write(); raise
+            shutil.rmtree(root, ignore_errors=True); w = s.state()
+            if not keep and not w['gone'] and not w.get('not'): shutil.rmtree(os.path.join(s.client, FOLDER), ignore_errors=True)
+            else:
+                os.makedirs(s.dir, exist_ok=True)
+                with open(os.path.join(s.dir, 'last'), 'w') as x: x.write(str(last))
+            return n
+
+    def kept(s): return sum(1 for h in s.all() if h.get('gone'))      # deleted, but somebody has bought one
 
     def everywhere(s, n):
         with s.lock: h = s.load(n); h['not'] = []; s.keep(h); return s.soon()
@@ -335,7 +426,9 @@ class Place:
 
     def same(s, h):
         """the game's own horse for this one, see native.find"""
-        h['as'] = SHAPE; o = native.find(s.game, s.cat, s.lib, h, lambda i, k, y: s.flat(h['n'], h['forms'][i], k, y)); return o if o and s.fitting(h, o) else None
+        h['as'] = SHAPE
+        if h.get('ours'): return None
+        o = native.find(s.game, s.cat, s.lib, h, lambda i, k, y: s.flat(h['n'], h['forms'][i], k, y)); return o if o and s.fitting(h, o) else None
 
     def fitting(s, h, o):
         """does the game's own horse wear the tack chosen for this one? Some have none of it in their own shape, and the reins of most hang down to the ground: then it gets our shape, which has both right"""
@@ -443,7 +536,7 @@ class Place:
         if any(x['n'] < h['n'] and len(x['forms']) > 1 and x['forms'][0]['model'] == F[1]['model'] and key(x['forms'][1]) == key(F[1]) for x in L): del F[1:]
 
     # ---- writing the game files
-    def write(s):
+    def write(s, keep_folder=False):
         bought = servers.bought(s.client); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
         for h in L:
             n = h['n']
@@ -463,8 +556,13 @@ class Place:
             P.append(p)
         mark = json.dumps({'horses': [h['n'] for h in L]}).encode(); s.out(P, {'mark': mark}, w, s.dropped(w, bought))
         for h in away: shutil.rmtree(os.path.join(s.dir, str(h['n'])), ignore_errors=True)
-        if not L and not w['gone'] and not w.get('not'): shutil.rmtree(os.path.join(s.client, FOLDER), ignore_errors=True)      # the game is as it was
-        for h, p in zip(L, P): h.update(breed_name=p['breed_name'], breed_id=p['breed_id'], sale=p['sale'], actor=p.get('actor')); s.keep(h)
+        if not L and not w['gone'] and not w.get('not') and not keep_folder: shutil.rmtree(os.path.join(s.client, FOLDER), ignore_errors=True)      # the game is as it was
+        for h, p in zip(L, P): h.update(breed_name=p['breed_name'], breed_id=p['breed_id'], sale=p['sale'], actor=p.get('actor'), wears={'body': p['items'].get(12), 'hair': p['items'].get(11), 'manes': [i for i, _ in p.get('mane_items', [])]}); s.keep(h)
+        s.refit(L)
+
+    def refit(s, L=None):                      # what players bought before a horse was changed
+        L = [h for h in (s.all() if L is None else L) if h.get('changed') and h.get('wears') and h.get('sale')]
+        if L: servers.refit(s.client, L)
 
     def out(s, P, k, w={}, sold_out=()):
         G = s.game; gone = set(w.get('gone') or []); w = dict(w, **{'not': {i: x for i, x in (w.get('not') or {}).items() if i not in gone}}); G.more, tags = world.events(G, w); H = [p['market'] for p in P if p.get('market')]; G.more = [*G.more, *(s.stall().marks(H) if H else [])]; s.say('Building the horse' if P else 'Taking the horses out'); real = G.model
@@ -489,6 +587,7 @@ class Place:
         """horses put in by an older version of the app are built anew: some of them stopped the game when they were bought -> how many"""
         torn = not s.old and s.game.packs.torn and os.path.exists(s.game.table + horses.table.KEEP)      # only ours: the game's list was changed by us
         L = [h for h in s.all() if h.get('as') != SHAPE or not s.own(h) and not os.path.exists(os.path.join(s.dir, str(h['n']), 'made', SHAPE))]
+        if not s.waiting and not running.pid(s.client): s.refit()      # (a server that was still open then has written its own again)
         if not L and not torn or s.waiting: return 0
         if running.pid(s.client): s.later(); return 0
         s.say('Repairing the horses you placed')

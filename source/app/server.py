@@ -171,6 +171,9 @@ class Web(BaseHTTPRequestHandler):
                     try: L.append(mine_meta(f[:-5]))
                     except (OSError, ValueError): pass
             return self.reply(200, json.dumps(L).encode(), 'application/json')
+        if p.startswith('/placed/'):
+            try: _, _, n, k = p.split('/'); return self.reply(200, sale.game().raw(int(n), k))
+            except (OSError, ValueError, KeyError): return self.reply(404)
         if p.startswith('/mine/'): root = MINE; p = p[5:]
         elif p.startswith(('/lib/', '/pics/')): root = LIB; p = p[p.index('/', 1):]      # the page asks for /pics/: pictures kept under the old address for a day were shown after updates
         elif DEV and p.startswith('/dev/'): root = os.path.join(HOME, 'source', 'build'); p = p[4:]

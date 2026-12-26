@@ -6,7 +6,7 @@ export async function run() {
   const pick = async (id, n, real = true) => { await P.form(0); const m = MODEL[id]; await P.take(fromWhole(m, n ? coat(m, n) : m.start, real), true); };
   await pick('gh55', 'GH55_Body_01'); ok('Kampos brings his magic form', name(forms[1]) === 'GH55_Body_01_Magic' && $('#magic').checked && !$('#forms').hidden); ok('with the blue mane', forms[1].refs.some(r => r && r.n === 'GH55_HairUnique_01_Magic') && !forms[1].refs.some(r => r && r.n === 'GH55_HairUnique_01'));
   await pick('gh106'); ok('a Quarter Horse after it has none', !forms[1] && !$('#magic').checked);
-  await pick('gh17old', 'Horse17Body_03'); ok('Nixie brings hers', name(forms[1]) === 'Horse17Body'); await P.pickModel(MODEL.gh106); ok('gone with another model', !forms[1]);
+  await pick('gh17old', 'Horse17Body_03'); ok('Nixie brings hers', name(forms[1]) === 'Horse17Body'); { const w = P.pickModel(MODEL.gh106); for (let i = 0; i < 50 && !$('#dlg').open; i++) await new Promise(r => setTimeout(r, 50)); ok('asks before textures are lost', $('#dlg').open); [...$('#dlg').querySelectorAll('button')].find(b => b.textContent === 'Change model').click(); await w; } ok('gone with another model', !forms[1]);
   await pick('gh80', 'GH80MagicMummy_Body_01'); ok('Pharaoh: another model', forms[1] && forms[1].m.id === 'gh80_magicmummy');
   await pick('gh55', 'GH55_Body_01_Magic'); ok('the magic coat itself stays alone', !forms[1]);
   await pick('gh106'); $('#magic').checked = true; await $('#magic').onchange({target: $('#magic')}); const own = forms[1]; await pick('gh73'); ok('a magic form chosen by hand stays', own && forms[1] === own); forms.forEach(f => f && (f.sold = true)); await pick('gh106'); ok('not after the horse is in the game', !forms[1]);
