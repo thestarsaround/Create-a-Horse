@@ -41,7 +41,7 @@ def main(news):
                 for k in P: z.write(os.path.join(H, k), k, zipfile.ZIP_DEFLATED if k.endswith(('.bin', '.json', '.scene')) else zipfile.ZIP_STORED)
             packs.append(dict(version=n, url=link(name, update.NAME), size=os.path.getsize(p), sha=update.sha(p), gone=gone if i == 0 else []))
     with open(EXE, 'rb') as a, open(os.path.join(out, 'app.exe'), 'wb') as b: b.write(a.read())
-    data = json.dumps(dict(version=n, news=news, exe=dict(url=link('app.exe', update.NAME), size=os.path.getsize(EXE), sha=update.sha(EXE)), packs=packs), ensure_ascii=False)
+    data = json.dumps(dict(version=n, name=update.NAME, news=news, exe=dict(url=link('app.exe', update.NAME), size=os.path.getsize(EXE), sha=update.sha(EXE)), packs=packs), ensure_ascii=False)
     sign = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', KEY], input=data.encode(), capture_output=True, check=True).stdout.hex()
     if not update.genuine(data.encode(), sign): raise SystemExit('The key does not fit the app.')
     with open(os.path.join(out, 'update.json'), 'w', encoding='utf8') as f: json.dump(dict(data=data, sign=sign), f)

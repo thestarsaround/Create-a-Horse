@@ -4,6 +4,17 @@
 import array, gzip, json, math, os, re, struct, zlib
 from pictures import stamp, word
 
+
+def wear(F, part, files, tag):
+    """The coat and mane a horse has when nobody says which: its own. Else it is the game's plain bay for every horse: a server that was started
+    before the horse was added, or somebody else's, sells it without the numbers of its coat and mane"""
+    for f in F:
+        if not f.lower().endswith('.pme'): continue
+        for k in 'body', 'hair':
+            own = '%s_%s' % (tag, k.title())
+            if part.get(k) and own + '.pmt' in files: F[f] = F[f].replace(struct.pack('<II', 0, 25) + word(part[k], False), struct.pack('<II', 0, 25) + word(own, False), 1)
+
+
 U = struct.unpack_from
 STD = ('Pelvis Bip001_Pelvis RUpperLeg RLowerLeg RFoot RBigToe RBigToe1 LUpperLeg LLowerLeg LFoot LBigToe LBigToe2 Tail Tail1 Tail2 Tail3 Tail4 Bip001_Tail4 Spine Spine1 Spine2 Spine3 LShoulder LUpperArm LLowerArm LHand LThumb RShoulder '
        'RUpperArm RLowerArm RHand RThumb Neck Neck1 Neck2 Head Bip001_Jaw Jaw Bip001_L_Ear Bip001_R_Ear SaddleJoint Bip001_L_Stirrup Bip001_R_Stirrup spine_pelvis_C_JNT jaw_mandible_C_JNT RThumb1 LThumb1 RBigToe2 LBigToe3').split()

@@ -162,7 +162,7 @@ class Web(BaseHTTPRequestHandler):
         if p == '/skin':
             try: i = parse_qs(urlparse(self.path).query)['id'][0]; mixed(i); return self.reply(200, mix.skin(mix.load(LIB, CAT[0][i])))
             except Exception as e: sale.trouble(e); return self.reply(400, ('The 3D model of this mix cannot be made: ' + (str(e) or type(e).__name__)).encode(), 'text/plain; charset=utf-8')
-        if p == '/update': return self.reply(200, json.dumps(update.NOW).encode(), 'application/json')
+        if p == '/update': return self.reply(200, json.dumps(dict(update.how(), unsaved=STATE['unsaved'])).encode(), 'application/json')
         if p == '/say': return self.reply(200, json.dumps({'say': sale.NOW['say']}).encode(), 'application/json')
         if p == '/mine/list':
             L = []
@@ -316,7 +316,7 @@ def main():
         s.server_close()
         if update.put(HOME, sys.executable): update.again(sys.executable); return os._exit(0)
         s = Server(('127.0.0.1', 47815), Web)
-    if FROZEN: update.spell(sys.executable); update.tidy(sys.executable); update.start(HOME)
+    if FROZEN: update.spell(sys.executable); update.tidy(sys.executable); update.start(HOME, first and '--serve' not in sys.argv and not update.waits(HOME))      # (one that could not be put in place just now would close and open the app for ever)
     data = DEV and os.environ.get('CAH_DATA') or os.path.join(os.environ.get('LOCALAPPDATA', tempfile.gettempdir()), 'Create a Horse')
     if not DEV or os.environ.get('CAH_DATA'): settings_open(data)      # test runs leave the user's settings alone
     if not DEV: bring()

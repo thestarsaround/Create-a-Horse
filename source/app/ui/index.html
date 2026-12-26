@@ -116,11 +116,13 @@
 <button id="bubble" title="Open Create a Horse" aria-label="Open Create a Horse"><svg><use href="#i-shoe"/></svg></button>
 <div id="drop" hidden><p>Drop your texture or picture here</p></div>
 <div id="toast" role="status"></div>
+<dialog id="upd" aria-labelledby="updH"><h2 id="updH">Updating Create a Horse</h2><p id="updV"></p><progress max="1" value="0" aria-label="How much is here"></progress><p id="updSay" role="status"></p><div class="row"><button class="pill pale" id="updNo" title="It is fetched while you go on, and put in place when you close the app">Not now</button></div></dialog>
 <div id="newV" role="status" hidden><p><b>A new version is ready</b><span></span></p><button class="pill" id="newGo">Restart now</button><button class="pill pale" id="newNo" title="It is put in place when you close the app">Later</button></div>
 <dialog id="dlg"></dialog>
 <div id="menu" role="menu" hidden></div>
 <input type="file" id="file" multiple hidden accept=".png,.obj,.mtl,.zip,.jpg,.jpeg,.webp,.bmp,.horse"><input type="file" id="fileP" hidden accept=".horse,.zip">
 <script src="ingame.js"></script>
+<script type="module" src="updating.js" async></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
