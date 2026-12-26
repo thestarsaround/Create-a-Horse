@@ -11,6 +11,12 @@ MORE = 'PlaceAHorse%d.json'                    # the same in our second pack and
 FULL = 1 << 30                                 # so big one pack may get: 2026 closes itself at the start when one is too big for it (seen with 111 horses)
 
 
+def loose(paths):
+    """stops with PermissionError when another program (the running game) holds one of these files: before anything is changed, so that nothing is ever left half done"""
+    for p in paths:
+        if os.path.exists(p): os.rename(p, p)
+
+
 class Packs:
     def sized(s, end): return sorted((f for f in s.files if f.endswith(end)), key=lambda f: -s.files[f][2])
 
@@ -21,6 +27,7 @@ class Packs:
             if (MORE % (len(s.ours) + 1) if s.ours else MARK).lower() in L: s.ours.append(s.n); s.mine.update(L); s.own = s.ours[0]
             else: s.files.update(L)
             s.n += 1
+        s.torn = [n for n in range(s.n, s.n + 9) if os.path.exists(s.path(n))]      # packs without their list: up to version 1.9 a horse removed while the game was running left one, and the game did not start any more
         if s.ours and s.ours != list(range(s.own, s.n)): raise ValueError('The game got new files behind the placed horses. Remove the horses first.')
 
     def header(s, n):                          # a list of the game as it came
@@ -73,6 +80,7 @@ class Packs:
         """{name: bytes}: our packs hold exactly these; none at all takes them away -> the files as they were written, and s.at: the pack of each"""
         n = s.own if s.own is not None else s.n; s.at = {}; big = sum(map(len, files.values()))
         if big >= 1 << 32: raise ValueError('These are too many horses for one game: all of them together may take 4 GB, and they would take %.1f GB. Delete some horses, or some instances with their own textures, first.' % (big / (1 << 30)))      # the lists count places in a pack with 32 bits
+        loose([s.path(i, e) for i in s.ours + s.torn for e in ('csa', 'csaheader')] + [s.path(i, 'csaheader') + e for i in range(s.n) for e in ('', KEEP)] + [os.path.join(s.dir, '..', 'Data.ccx')])
         s.once(files)
         parts, z = [{}] if files else [], 0
         for name in sorted(files, key=lambda f: (f != MARK, f.lower())):
@@ -82,7 +90,11 @@ class Packs:
         for tmp in new:
             for e in '', 'header': os.replace(tmp + e + '.new', tmp + e)
         for i in reversed(s.ours[len(parts):]):
-            for e in 'csaheader', 'csa': os.remove(s.path(i, e))
+            for e in 'csa', 'csaheader':
+                if os.path.exists(s.path(i, e)): os.remove(s.path(i, e))
+        for i in s.torn:
+            if i >= n + len(parts) and os.path.exists(s.path(i)): os.remove(s.path(i))
+        s.torn = []
         s.ours = list(range(n, n + len(parts))); s.own = n if parts else None; s.n = n + len(parts); s.mine = {}
         for i in s.ours: s.mine.update(s.list(i))
         s.at = {name: n + i for i, p in enumerate(parts) for name in p}; return {name: d for p in parts for name, d in p.items()}
