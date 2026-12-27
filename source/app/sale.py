@@ -1,6 +1,6 @@
 # Putting horses into the user's game: what the "Add to game" page asks for. The work itself is in place.py
-import json, os, struct, threading, time, traceback
-import place, running
+import json, os, struct, tempfile, threading, time, traceback
+import place, running, share
 
 NOW = {'say': '', 'game': None, 'games': [], 'unsaved': False}; WORK = threading.Lock()      # one thing at a time in the game files
 LIB = None; SET = {'file': None, 'v': {}}; settings_put = unpack = None
@@ -60,6 +60,13 @@ def act(what, q, b):
             if what == 'erase': n = g.erase([int(n) for n in q['n'].split(',') if n], q.get('every') == '1'); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), written=True, taken=n)
             if what == 'remove': w = g.remove([int(n) for n in q['n'].split(',')], q.get('files') == '1', int(q.get('release') or 0) or None); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), written=w)
             if what == 'world': return g.around()
+            if what == 'shared': return share.state(g)
+            if what == 'friends':              # a file from a friend: first only what is in it, then (go) into the game
+                t = os.path.join(tempfile.gettempdir(), 'create_a_horse_%d.friends' % os.getpid())
+                if b:
+                    with open(t, 'wb') as f: f.write(b)
+                if q.get('go') != '1': return share.look(g, t)
+                n = share.take(g, t); os.remove(t); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), breeds=g.game.breed_list(), taken=n)
             if what == 'clear': w = g.clear(json.loads(bytes(b)), q.get('files') == '1', int(q.get('release') or 0) or None); return dict(g.around(), written=w)
             if what == 'everywhere': w = g.everywhere(int(q['n'])); return dict(placed=g.list(), written=w)
             if what == 'back': w = g.bring_back(); return dict(g.around(), written=w)
@@ -68,6 +75,14 @@ def act(what, q, b):
         except OSError as e: trouble(e); raise ValueError('The game files could not be written: %s' % (e.strerror or e))
         finally: say('')
     raise KeyError(what)
+
+
+def give(path):                                # all horses of the game that is open into a file for friends
+    g = game()
+    with WORK:
+        say('Packing the horses')
+        try: return share.save(g, path)
+        finally: say('')
 
 
 def asked():                                   # before closing: is something not finished?

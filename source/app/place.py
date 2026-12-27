@@ -61,6 +61,7 @@ def lossless(im): b = io.BytesIO(); im.save(b, 'PNG', compress_level=1); return 
 class Place:
     def __init__(s, client, lib, say=lambda t: None):
         s.client, s.lib, s.say = client, lib, say; s.lock = threading.RLock(); s.dir = os.path.join(client, FOLDER, 'horses'); s.waiting = False
+        if os.path.isdir(s.dir + '.old') and not os.path.isdir(s.dir): os.replace(s.dir + '.old', s.dir)      # broken off while a friend's horses came in
         with open(os.path.join(lib, 'catalogue.json'), encoding='utf8') as f: c = json.load(f)
         s.cat = mix.Cat({m['id']: m for m in c['models'] + c.get('old', [])}); s.effects = {}
         for m in c['models']:
@@ -185,7 +186,7 @@ class Place:
         else: L = [r for r in s.every() if r not in h['not']] if h.get('not') else None
         return world.spans(L, s.every())
 
-    def list(s): return [dict(n=h['n'], name=h['name'], model=h['forms'][0]['model'], breed=h.get('breed_name', ''), price=h['price'], pos=h.get('pos'), release=h.get('release'), away=h.get('not') or [], when=s.when(h), magic=len(h['forms']) > 1, waiting=s.waiting, sale=h.get('sale'), gen=str((s.cat.get(h['forms'][0]['model'].split('~')[0]) or {}).get('gen') or 3), place='Horse Market' if h.get('market') else s.near(h['pos']) if h.get('pos') and h['pos'][1] > -2000 else '', market=dict(h['market'], says=s.stall().says(h), shows=s.stall().shows(h)) if h.get('market') else None, new=(h.get('new') or {}).get('name'), own=(h.get('new') or {}).get('n', h['n']), more={k: v for k, v in (h.get('new') or {}).items() if k in ('desc', 'cold', 'pony')}) for h in s.all() if not h.get('gone')]
+    def list(s): return [dict(n=h['n'], name=h['name'], model=h['forms'][0]['model'], breed=h.get('breed_name', ''), price=h['price'], pos=h.get('pos'), release=h.get('release'), away=h.get('not') or [], when=s.when(h), magic=len(h['forms']) > 1, waiting=s.waiting, sale=h.get('sale'), shared=bool(h.get('shared')), gen=str((s.cat.get(h['forms'][0]['model'].split('~')[0]) or {}).get('gen') or 3), place='Horse Market' if h.get('market') else s.near(h['pos']) if h.get('pos') and h['pos'][1] > -2000 else '', market=dict(h['market'], says=s.stall().says(h), shows=s.stall().shows(h)) if h.get('market') else None, new=(h.get('new') or {}).get('name'), own=(h.get('new') or {}).get('n', h['n']), more={k: v for k, v in (h.get('new') or {}).items() if k in ('desc', 'cold', 'pony')}) for h in s.all() if not h.get('gone')]
 
     def add(s, h, files):
         """a new horse. h: what was chosen; files: {name: bytes} the pictures (raw RGBA as "w h" in h) and the layouts"""
@@ -308,7 +309,7 @@ class Place:
                     h['not'] = sorted({*(h.get('not') or []), release})
                     if not h.get('market') or s.stall().shows(h) != []: s.keep(h); continue
                 h['pos'] = None; h['not'] = []; h.pop('market', None)
-                if files: h['gone'] = True
+                if files: h['gone'] = True; h.pop('shared', None)
                 s.keep(h)
                 if pid and s.live() and h.get('actor'):
                     try: running.move(s.live(), pid, h['actor'], list(PARKED), [0, 0, 0, 1])
@@ -537,7 +538,7 @@ class Place:
 
     # ---- writing the game files
     def write(s, keep_folder=False):
-        bought = servers.bought(s.client); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
+        bought = servers.bought(s.client); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and not h.get('shared') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
         for h in L:
             n = h['n']
             if h.get('as') != SHAPE:

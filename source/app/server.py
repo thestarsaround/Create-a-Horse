@@ -223,6 +223,7 @@ class Web(BaseHTTPRequestHandler):
             if DEV and u.path == '/dev/key':
                 import ctypes, through; t = through.LAST[0]; k = through.KEY(int(q['vk']), int(q.get('scan', 0)), 0x80 if q.get('up') else 0, 0, 0); return self.reply(200, json.dumps([t.key(0, 0, ctypes.addressof(k)), t.typing, bool(t.hook)]).encode())
             if u.path == '/unsold': sale.NOW['unsaved'] = q.get('v') == '1'; return self.reply(200)
+            if u.path == '/give': return self.reply(200, json.dumps({'n': sale.give(PLACES[q['id']][clean(q['name'])])}).encode(), 'application/json')
             if u.path.startswith('/do/'): return self.reply(200, json.dumps(sale.act(u.path[4:], q, b)).encode(), 'application/json')
             if u.path == '/ask':
                 from window import ask_path, yes
