@@ -58,6 +58,7 @@ def act(what, q, b):
             if what == 'market': return g.markets(int(q.get('n') or 0) or None)
             if what == 'sell': w = g.sell(int(q['n']), json.loads(bytes(b))); return dict(placed=g.list(), written=w)
             if what == 'erase': n = g.erase([int(n) for n in q['n'].split(',') if n], q.get('every') == '1'); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), written=True, taken=n)
+            if what == 'mend': return dict(taken=g.mend())
             if what == 'remove': w = g.remove([int(n) for n in q['n'].split(',')], q.get('files') == '1', int(q.get('release') or 0) or None); return dict(placed=g.list(), kept=g.kept(), sale=g.next_sale(), written=w)
             if what == 'world': return g.around()
             if what == 'shared': return share.state(g)

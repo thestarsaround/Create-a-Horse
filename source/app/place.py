@@ -132,7 +132,7 @@ class Place:
         for m in s.cat.values():
             g = re.match(r'(gh(?:orse)?)(\d+)', m['id']); P = [b['usual'] for b in (L.get('ghorse' + g[2], []) if g else []) if b['usual']]; guess[m['id']] = middle(P) or every
         return dict(path=s.client, year=s.year, old=s.old, magic=not s.old or G.magic, cold=bool(G.cold), pony=not s.old or G.year > 2015, market=s.old or not G.newest, release=s.can_release(), now=servers.release(s.client), live=s.live() is not None,
-                    breeds=B, guess=guess, effects=[k for k in pictures.SHADERS if s.effect(k)], factions=s.factions(T), gear=s.gear(T), server=servers.data_dir(s.client) is not None, placed=s.list(), kept=s.kept(), sale=s.next_sale(), bare=models.bare(s.lib, s.cat))
+                    breeds=B, guess=guess, effects=[k for k in pictures.SHADERS if s.effect(k)], factions=s.factions(T), gear=s.gear(T), server=servers.data_dir(s.client) is not None, placed=s.list(), kept=s.kept(), lost=s.missing(), sale=s.next_sale(), bare=models.bare(s.lib, s.cat))
 
     def next_sale(s):
         """the horse sale number the next horse will get; the same sum as in build()"""
@@ -322,8 +322,7 @@ class Place:
         """placed horses go for good, with every file of theirs, also those that players bought. every: those that were deleted before too, but stayed because somebody has one -> how many players' horses went"""
         with s.lock:
             s.free(); H = [h for h in s.all() if h['n'] in L or every and h.get('gone')]; sales = [h['sale'] for h in H if h.get('sale')]
-            if servers.open_still(s.client): raise ValueError('Something still works with your game: most likely the window of its server or its launcher. Close it first. It remembers the horses of the players and would bring the deleted ones back.')
-            servers.purge(s.client, sales, True); last = s.last(); away = []; root = os.path.join(s.client, FOLDER, 'erased'); shutil.rmtree(root, ignore_errors=True); os.makedirs(root); stalls = {x['n']: x['market'] for x in s.sold() if x not in H}
+            s.shut(); servers.purge(s.client, sales, True); last = s.last(); away = []; root = os.path.join(s.client, FOLDER, 'erased'); shutil.rmtree(root, ignore_errors=True); os.makedirs(root); stalls = {x['n']: x['market'] for x in s.sold() if x not in H}
             try:
                 for h in H: os.replace(os.path.join(s.dir, str(h['n'])), os.path.join(root, str(h['n']))); away.append(h['n'])
                 R = s.sold(); s.stall().tidy(R) if R else None
@@ -367,11 +366,12 @@ class Place:
         def when(x):
             L = x['when']; m = stall if x['place'] == 'Horse Market' else None; a = no.get(x['id'])
             return world.spans(L if m is None and not a else [r for r in (E if L is None else L) if (m is None or r in m) and r not in (a or ())], E)
-        return dict(horses=[dict(x, when=when(x), away=no.get(x['id'], [])) for x in s._world if x['id'] not in g], gone=len(g | set(w.get('not') or {})))
+        return dict(horses=[dict(x, when=when(x), away=no.get(x['id'], []), starter=x['sale'] in s.starters) for x in s._world if x['id'] not in g], gone=len(g | set(w.get('not') or {})))
 
     def clear(s, ids, files, release=None):
         with s.lock:
-            s.around(); w = s.state(); by = {x['id']: x for x in s._world}; new = [i for i in ids if i in by]
+            s.around(); w = s.state(); by = {x['id']: x for x in s._world}; new = [i for i in ids if i in by and by[i]['sale'] not in s.starters]
+            if not new: raise ValueError('This is the horse everybody starts with. The game needs it, so it cannot be deleted.')
             if release:
                 names = {}
                 for x in s._world: k = x['id'].split('|', 2)[2].lower(); names[k] = names.get(k, 0) + 1
@@ -385,7 +385,34 @@ class Place:
     def bring_back(s):
         with s.lock: s.set_state({'gone': [], 'files': {}, 'not': {}}); return s.soon()
 
-    def dropped(s, w, bought): return set() if bought is None else {int(x) for x in w['files'].values()} - bought
+    def dropped(s, w, bought): return set() if bought is None else {int(x) for x in w['files'].values()} - bought - s.starters
+
+    @property
+    def starters(s):
+        """the sale number of the horse everybody starts with: the servers look it up for a horse that was never bought, so it always stays"""
+        return {31} if not s.old and s.game.newest else {30}
+
+    def owned(s):
+        """the horses players own, or None when nobody can tell: a server that is still open writes down a new one only after some seconds"""
+        return None if servers.open_still(s.client) else servers.bought(s.client)
+
+    def lost(s):
+        """sale numbers of horses made here that players own and the game does not have any more (their files were deleted, or the saved game comes from another copy). 2018 stays black for good when one is ridden"""
+        first = 100 * (max(x.id for x in s.game.sales) // 100 + 1); have = {h.get('sale') for h in s.all()} | servers.known(s.client)
+        return sorted(x for x in servers.bought(s.client) or () if first < x < first + 10000 and x not in have)
+
+    def missing(s):
+        L = s.lost()
+        try: return servers.purge(s.client, L, True) if L else 0
+        except ValueError: return 0            # (one of the saved games cannot be read)
+
+    def mend(s):
+        """takes them out of the saved games -> how many"""
+        with s.lock:
+            s.free(); s.shut(); L = s.lost(); return servers.purge(s.client, L) if L else 0
+
+    def shut(s):
+        if servers.open_still(s.client): raise ValueError('Something still works with your game: most likely the window of its server or its launcher. Close it first. It remembers the horses of the players and would bring the deleted ones back.')
 
     def undo(s):
         with s.lock:
@@ -538,7 +565,7 @@ class Place:
 
     # ---- writing the game files
     def write(s, keep_folder=False):
-        bought = servers.bought(s.client); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and not h.get('shared') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
+        bought = s.owned(); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and not h.get('shared') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
         for h in L:
             n = h['n']
             if h.get('as') != SHAPE:
@@ -589,13 +616,16 @@ class Place:
         torn = not s.old and s.game.packs.torn and os.path.exists(s.game.table + horses.table.KEEP)      # only ours: the game's list was changed by us
         L = [h for h in s.all() if h.get('as') != SHAPE or not s.own(h) and not os.path.exists(os.path.join(s.dir, str(h['n']), 'made', SHAPE))]
         if not s.waiting and not running.pid(s.client): s.refit()      # (a server that was still open then has written its own again)
-        if not L and not torn or s.waiting: return 0
+        w = s.state(); back = [i for i, x in w['files'].items() if int(x) in s.starters]      # (could be deleted until version 1.12)
+        if back and not s.waiting: w['gone'] = [i for i in w['gone'] if i not in back]; w['files'] = {i: x for i, x in w['files'].items() if i not in back}; s.set_state(w)
+        own = s.owned() if any(h.get('gone') and not h.get('shared') for h in s.all()) else None; late = own is not None and any(h.get('gone') and not h.get('shared') and h.get('sale') not in own for h in s.all())      # deleted while the server was open, and nobody has one
+        if not L and not torn and not back and not late or s.waiting: return 0
         if running.pid(s.client): s.later(); return 0
         s.say('Repairing the horses you placed')
         with s.lock:
             try: s.write()
             except PermissionError: return 0
-        return len(L) or 1
+        return len(L) or int(bool(torn))
 
     # ---- where the player stands
     def put(s, n, pos=None, turn=None):

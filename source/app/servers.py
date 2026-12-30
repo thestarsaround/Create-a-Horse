@@ -113,6 +113,16 @@ def bought(client):
     return out if n else None
 
 
+def known(client):
+    """the sale numbers the server itself has, without ours"""
+    folder = data_dir(client); out = set()
+    for f in glob.glob(os.path.join(folder, 'horses_for_sale*.json')) if folder else ():
+        try:
+            with open(f, encoding='utf8') as x: out |= {int(v.get('id', k)) if isinstance(v, dict) else int(k) for k, v in _key(json.load(x)).items() if not ours(v)}
+        except (OSError, ValueError, TypeError): continue
+    return out
+
+
 def refit(client, horses):
     """a horse for sale got another coat: the ones players bought before wear what it wears now. Only needed where the server wrote down the numbers of coat and mane; and only for our own sale numbers"""
     folder = data_dir(client); by = {int(h['sale']): dict(h['wears'], ours=not h.get('native'), wore=h.get('wore') or []) for h in horses}; names = {}
