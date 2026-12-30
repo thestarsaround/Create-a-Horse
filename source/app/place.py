@@ -379,7 +379,7 @@ class Place:
                 for i in same: q = w.setdefault('not', {}).setdefault(i, {'r': [], 'sale': by[i]['sale'], 'twin': names[i.split('|', 2)[2].lower()] > 1}); q['r'] = sorted({*q['r'], release})
                 s.set_state(w); return s.soon()
             if files:                          # an entry in the list serves every place where this horse stands
-                k = {by[i]['sale'] for i in new}; new += [x['id'] for x in s._world if x['sale'] in k and x['id'] not in set(new)]; w['files'].update({i: by[i]['sale'] for i in new if by[i]['sale']})
+                k = {by[i]['sale'] for i in new}; new += [x['id'] for x in s._world if x['sale'] in k and x['id'] not in set(new)]; w['files'].update({i: by[i]['sale'] for i in new if by[i]['sale']}); w.setdefault('exact', s.old and not w['gone'])
             w['gone'] = list(dict.fromkeys(w['gone'] + new)); s.set_state(w); return s.soon()
 
     def bring_back(s):
@@ -619,13 +619,15 @@ class Place:
         w = s.state(); back = [i for i, x in w['files'].items() if int(x) in s.starters]      # (could be deleted until version 1.12)
         if back and not s.waiting: w['gone'] = [i for i in w['gone'] if i not in back]; w['files'] = {i: x for i, x in w['files'].items() if i not in back}; s.set_state(w)
         own = s.owned() if any(h.get('gone') and not h.get('shared') for h in s.all()) else None; late = own is not None and any(h.get('gone') and not h.get('shared') and h.get('sale') not in own for h in s.all())      # deleted while the server was open, and nobody has one
-        if not L and not torn and not back and not late or s.waiting: return 0
+        cut = s.old and w['files'] and not w.get('exact')      # up to version 1.13 deleting the last horse of the game's list took much more out of it when others were placed, and the game closed while it was loading
+        if not L and not torn and not back and not late and not cut or s.waiting: return 0
         if running.pid(s.client): s.later(); return 0
         s.say('Repairing the horses you placed')
         with s.lock:
             try: s.write()
             except PermissionError: return 0
-        return len(L) or int(bool(torn))
+            if cut: s.set_state(dict(s.state(), exact=True))
+        return len(L) or int(bool(torn or cut))
 
     # ---- where the player stands
     def put(s, n, pos=None, turn=None):

@@ -220,12 +220,15 @@ def unsell(d, sales, pxo):
             if i not in go: new[i] = len(keep); keep.append(o)
         for o in keep: o.parent = new.get(o.parent, -1)
         S.objs = keep; return S.save()
-    O = old.objects(d); L = [i for i, o in enumerate(O) if o[2] == SALE]; P = O[L[0]][1]; L = [i for i in L if O[i][1] == P]; top = P + len(L)      # they lie one behind the other, right behind the box they are in
-    ends = [O[k][0] for k in L[1:]] + [next((o[0] for o in O[L[-1] + 1:] if o[2] != SALE and (o[1] == 0xFFFFFFFF or o[1] == P - 1) and o[2] == 1), len(d))]
-    cut = [(O[i][0], e) for i, e in zip(L, ends) if O[i][3] in sales]; k = len(cut); D = bytearray(d)
-    for o in O[L[-1] + 1:]:
+    # the game's own lie one behind the other, right behind the box they are in; ours, and those somebody else built in, stand at the end of the file with much between
+    O = old.objects(d); n = struct.unpack_from('<I', d, 4)[0]; L = [i for i, o in enumerate(O) if o[2] == SALE]; P = O[L[0]][1]; R = [i for i, a in zip(L, range(L[0], len(O))) if i == a and O[i][1] == P]; top = P + len(R)
+    ends = [O[k][0] for k in R[1:]] + [next((o[0] for o in O[R[-1] + 1:] if o[2] == SALE or (o[1] == 0xFFFFFFFF or o[1] == P - 1) and o[2] == 1), len(d))]
+    cut = [(O[i][0], e) for i, e in zip(R, ends) if O[i][3] in sales]; k = len(cut); D = bytearray(d); most = max((o[1] for o in O if o[1] < n), default=0)
+    for o in O[R[-1] + 1:]:
         if o[1] != 0xFFFFFFFF and o[1] > top: struct.pack_into('<I', D, o[0], o[1] - k)
-    struct.pack_into('<I', D, 4, struct.unpack_from('<I', d, 4)[0] - k)
+    for i in L[len(R):]:                       # one at the end can go when nothing behind it is a box for others: those are found by their number. If in doubt it stays in the list, and nobody sees it for sale
+        if O[i][3] in sales and O[i][1] == P and most < n - (len(O) - i): cut.append((O[i][0], O[i + 1][0] if i + 1 < len(O) else len(d))); k += 1
+    struct.pack_into('<I', D, 4, n - k)
     for a, e in reversed(cut): del D[a:e]
     return bytes(D)
 
