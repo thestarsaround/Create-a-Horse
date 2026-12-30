@@ -422,6 +422,10 @@ class Model:
 
     TURNS = 'Spine2', 'Spine3', 'Neck', 'Neck1'; ABOVE = {'Spine2': 'Spine1', 'Spine3': 'Spine2', 'Neck': 'Spine3', 'Neck1': 'Neck'}
 
+    def lies(s, psm):
+        """does the back of the game's own horse of this kind lie as here? In 2018 and 2019 the third generation still had the bones of the first horses, ours is today's"""
+        A, B = ({b.name: quat(b.g) for b in L} for L in (_bones(psm)[0], s.bones)); return all(abs(sum(x * y for x, y in zip(A[n], B[n]))) > .9 for n in ('Spine1', *s.TURNS) if n in A and n in B)
+
     def steer(s, bend, axes):
         """Until about 2020 the program itself turns these four bones when a horse goes round a corner, always the way that suits the skeletons of the first horses. On all others the
         head looks out of the turn. bend: the model's line in bends.json; with none it stays straight: the program gets empty bones under those names.

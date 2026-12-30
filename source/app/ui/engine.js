@@ -80,7 +80,7 @@ const PROG = {
    layout(location=0) in vec2 uv; layout(location=1) in vec2 mu; uniform vec4 box; out vec2 M; void main(){ M=mu; gl_Position=vec4(box.xy+uv*box.zw,0,1); }`, H + `in vec2 M; uniform vec4 ring; uniform vec2 dim; out vec4 o; void main(){ float d=length((M-ring.xy)*vec2(1.,dim.y/dim.x)),w=max(fwidth(d),1e-6),q=1.-smoothstep(w*.8,w*1.9,abs(d-ring.w)),q2=(1.-smoothstep(w*1.6,w*3.,abs(d-ring.w)))*.6; float a=max(q,q2); if(a<=0.)discard; o=vec4(mix(vec3(.14,.17,.38),vec3(1.),q)*a,a); }`],
   // a stencil, moved from its own layout to the layout of this horse
   stencil: [`#version 300 es
-   layout(location=0) in vec2 uv; layout(location=1) in vec2 su; out vec2 S; void main(){ S=su; gl_Position=vec4(uv*2.-1.,0,1); }`, H + `in vec2 S; uniform sampler2D img; out vec4 o; void main(){ o=vec4(texture(img,S).r); }`],
+   layout(location=0) in vec2 uv; layout(location=1) in vec2 su; layout(location=2) in vec2 coat; layout(location=3) in float seam; uniform sampler2D img; out vec2 S,K; void main(){ S=su; K=vec2(max(textureLod(img,su,0.).r,textureLod(img,coat,0.).r),seam); gl_Position=vec4(uv*2.-1.,0,1); }`, H + `in vec2 S,K; uniform sampler2D img; out vec4 o; void main(){ o=vec4(K.y>.5?K.x:texture(img,S).r); }`],
   // the game's picture in the layout where both sides have their own place (unfold.js). f = how many times wider, r = one single piece, from and to
   widen: [QUAD, H + `uniform sampler2D a; uniform float f,page; uniform vec2 dim; out vec4 o; void main(){ vec2 t=gl_FragCoord.xy/dim; t.x*=f; o=t.x<1.?textureLod(a,t,0.):page>0.&&t.x<2.?textureLod(a,vec2(2.-t.x,t.y),0.):vec4(0); }`],
   piece: [QUAD, H + `uniform sampler2D a; uniform usampler2D edge; uniform vec4 r; uniform vec3 to; uniform float f; uniform vec2 dim; out vec4 o; void main(){ if(texelFetch(edge,ivec2(gl_FragCoord.xy),0).x==0u)discard; vec2 t=gl_FragCoord.xy/dim*vec2(f,1.)*64.-to.xy; if(to.z>0.)t.x=r.z-t.x; o=textureLod(a,(r.xy+t)/64.,0.); }`],
@@ -376,13 +376,27 @@ export class Engine {
     if (!d.mask) { d.mask = this.soft8(d.w, d.h); } this.pass('spread', {a: t.t, edge: edge.t}, d.mask); d.maskKey = k; return d.mask;
   }
   // where every corner is in the stencils' own layout. Where both sides of a horse share one piece of the picture, both get the stencil of the left side
+  // A triangle that lies across a seam of that layout has no place of its own there: it runs from the colour at one corner to the next (seam = 1).
+  // Corners under the tail and between the hind legs can land on the tail's or the soles' own piece: there the nearest corner on the coat counts too (coat). Hooves keep their own edge
+  seams(M) {
+    const sims = M.sims.slice(), torn = new Uint8Array(M.I.length), at = new Map(), key = i => { const v = M.I[i] * 8; return Math.round(M.V[v] * 2000) + ',' + Math.round(M.V[v + 1] * 2000) + ',' + Math.round(M.V[v + 2] * 2000); }, uv = i => M.sims[i * 2] * 65536 + M.sims[i * 2 + 1];
+    for (const p of M.info.parts) if (p.k === 'body') for (let i = p.s; i < p.s + p.c; i++) { const k = key(i); let c = at.get(k); if (!c) at.set(k, c = new Map()); c.set(uv(i), (c.get(uv(i)) || 0) + 1); }
+    for (const c of at.values()) { let b = 0, n = 0; for (const [u, k] of c) if (k > n) { n = k; b = u; } c.own = n > 1 || c.size === 1 ? b : -1; }
+    const parts = M.info.parts.filter(p => p.k === 'body'), xy = u => [Math.floor(u / 65536) / 32, u % 65536 / 64], off = u => { const [x, y] = xy(u); return x > 1206 && x < 1570 && y > 425 && y < 599 && (y > 469 && y < 555 || x > 1330); }, foot = u => { const [x, y] = xy(u); return x > 500 && (y < 48 || y > 976); }, coat = sims.slice(), near = new Map();
+    for (const p of parts) for (let t = p.s; t < p.s + p.c; t += 3) { const C = [0, 1, 2].map(k => at.get(key(t + k))); for (const c of C) for (const o of C) if (c !== o) (c.by ||= new Set()).add(o); }
+    let front = [...at.values()].filter(c => c.own >= 0 && !off(c.own)); for (const c of front) near.set(c, c.own); for (let ring = 0; ring < 2; ring++) { const next = []; for (const c of front) for (const o of c.by || []) if (!near.has(o)) { near.set(o, near.get(c)); next.push(o); } front = next; }
+    for (const p of parts) for (let t = p.s; t < p.s + p.c; t += 3) { const C = [0, 1, 2].map(k => at.get(key(t + k))), O = C.map(c => c.own), u = k => [M.sims[(t + k) * 2] / 32768, M.sims[(t + k) * 2 + 1] / 65536], far = (a, b) => Math.hypot(u(a)[0] - u(b)[0], u(a)[1] - u(b)[1]) > .3, lost = O.map((o, k) => off(o >= 0 ? o : uv(t + k))), some = lost.some(x => x) && !lost.every(x => x); if ([0, 1, 2].some(k => foot(uv(t + k)))) continue;
+      if (!some && O.every((o, k) => o === uv(t + k)) && !far(0, 1) && !far(1, 2) && !far(2, 0)) continue;
+      for (let k = 0; k < 3; k++) { const own = O[k] >= 0 ? O[k] : uv(t + k), c = lost[k] && near.has(C[k]) ? near.get(C[k]) : own, i = (t + k) * 2; torn[t + k] = 1; sims[i] = Math.floor(own / 65536); sims[i + 1] = own % 65536; coat[i] = Math.floor(c / 65536); coat[i + 1] = c % 65536; } }
+    return {sims, torn, coat};
+  }
   lay(M) {
-    const gl = this.gl, n = M.I.length, a = new Float32Array(n * 4), K = 256, at = (i, k) => M.V[M.I[i] * 8 + k], mid = (t, k) => (at(t, k) + at(t + 1, k) + at(t + 2, k)) / 3, w = x => Math.min(K - 1, Math.floor((x - Math.floor(x)) * K));
+    const gl = this.gl, n = M.I.length, a = new Float32Array(n * 7), {sims, torn, coat} = this.seams(M), K = 256, at = (i, k) => M.V[M.I[i] * 8 + k], mid = (t, k) => (at(t, k) + at(t + 1, k) + at(t + 2, k)) / 3, w = x => Math.min(K - 1, Math.floor((x - Math.floor(x)) * K));
     for (const p of M.info.parts) { if (p.k !== 'body') continue; const used = new Uint8Array(K * K), A = [], B = [];
       for (let t = p.s; t < p.s + p.c; t += 3) { if (mid(t, 0) < 0) continue; const u = [0, 1, 2].map(k => [at(t + k, 6), at(t + k, 7)]), m = Math.max(2, Math.ceil(Math.max(Math.hypot(u[0][0] - u[1][0], u[0][1] - u[1][1]), Math.hypot(u[1][0] - u[2][0], u[1][1] - u[2][1]), Math.hypot(u[2][0] - u[0][0], u[2][1] - u[0][1])) * K * 1.5)); for (let i = 0; i <= m; i++) for (let j = 0; j <= m - i; j++) { const x = i / m, y = j / m, z = 1 - x - y; used[w(u[0][1] * x + u[1][1] * y + u[2][1] * z) * K + w(u[0][0] * x + u[1][0] * y + u[2][0] * z)] = 1; } }
       for (let t = p.s; t < p.s + p.c; t += 3) (mid(t, 0) < 0 && used[w(mid(t, 7)) * K + w(mid(t, 6))] ? A : B).push(t); let o = p.s;
-      for (const [L, flip] of [[A, 1], [B, 0]]) for (const t of L) for (let k = 0; k < 3; k++, o++) { const v = M.sims[(t + k) * 2 + 1] / 65535; a.set([at(t + k, 6), at(t + k, 7), M.sims[(t + k) * 2] / 65535, flip ? 1 - v : v], o * 4); } }
-    M.svao = gl.createVertexArray(); M.sb = gl.createBuffer(); gl.bindVertexArray(M.svao); gl.bindBuffer(gl.ARRAY_BUFFER, M.sb); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); for (const l of [0, 1]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 16, l * 8); } gl.bindVertexArray(null);
+      for (const [L, flip] of [[A, 1], [B, 0]]) for (const t of L) for (let k = 0; k < 3; k++, o++) { const i = (t + k) * 2, v = q => flip ? 1 - q[i + 1] / 65535 : q[i + 1] / 65535; a.set([at(t + k, 6), at(t + k, 7), sims[i] / 65535, v(sims), coat[i] / 65535, v(coat), torn[t + k]], o * 7); } }
+    M.svao = gl.createVertexArray(); M.sb = gl.createBuffer(); gl.bindVertexArray(M.svao); gl.bindBuffer(gl.ARRAY_BUFFER, M.sb); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); for (const l of [0, 1, 2, 3]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, l === 3 ? 1 : 2, gl.FLOAT, false, 28, l * 8); } gl.bindVertexArray(null);
   }
   // ---- lasso. poly = white shape on black, as big as the view (or as the flat picture); mode 0 new, 1 add, 2 take away
   soft8(w, h) { const gl = this.gl, t = this.tex(w, h, 'R8'); for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR); return t; }
