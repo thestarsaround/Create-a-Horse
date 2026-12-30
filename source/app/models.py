@@ -561,6 +561,41 @@ class Model:
     # ---- animations
     def clips(s): return {**{c: False for c in s.m.get('lend') or []}, **{c: True for c in s.m.get('rig') or []}}
 
+    def travels(s, clip):                      # how far a clip carries the horse, in metres
+        a, z = s.poses(clip, (0, 1)); return max(abs(q[14] - p[14]) * s.size for p, q, b in zip(a, z, s.bones) if b.parent < 0 or 'pelvis' in b.name.lower())
+
+    def caught(s, clip):
+        """the newest breeds (Hanoverian, Andalusian, Fjord, ...) come down from a jump into a standing pose, and older games show that to its end while the horse runs on: it glides. All others end on the first picture of their run -> (length, tracks) of the run that has to follow, or None"""
+        k = clip.lower().split('_', 1)[1]
+        if clip not in getattr(s, '_caught', {}):
+            s._caught = getattr(s, '_caught', {}); s._caught[clip] = None; C = {c.lower().split('_', 1)[1]: c for c, own in s.clips().items() if own}; g = k[:5] == 'jump_' and (C.get(k[5:]) or C.get('gallop')); at = {b.name: i for i, b in enumerate(s.bones)}; F = [at.get(n) for n in ('LHand', 'RHand', 'LFoot', 'RFoot')]; p = next((at[n] for n in ('Bip001_Pelvis', 'spine_pelvis_C_JNT', 'Pelvis') if n in at), None)
+            if g and s.idle() and None not in (p, *F):
+                feet = lambda P: [P[f][c] - P[p][c] for f in F for c in (13, 14)]; end, run, still = (feet(s.poses(c, (t,))[0]) for c, t in ((clip, 1), (g, 0), (s.idle(), 0))); off = lambda a, b: math.dist(a, b) / 2
+                if off(end, still) < .25 and off(end, run) > .2: h = Model.sets[g.split('_')[0]][0][g]; s._caught[clip] = h[0], {t[0]: t for t in h[2]}, h[1], Model.sets[g.split('_')[0]]
+        return s._caught[clip]
+
+    def onward(s, R, M, dur, long, tracks, off, F, bone):
+        """from touching the ground on, one bone goes over into the run, so that the clip ends where the run begins"""
+        t = tracks.get(bone); a, z = .68 * dur, .86 * dur
+        if not t: return R, M
+        def keys(k, w, f): n, i, q = k; ts = U('<%df' % n, F[1], F[2] + off + i); v = U('<%d%s' % (n * w, f), F[1], F[2] + off + q); return [(ts[i], *v[i * w:i * w + w]) for i in range(n)]
+        def at(K, e):
+            i = next((i for i, k in enumerate(K) if k[0] >= e), len(K) - 1)
+            if i == 0 or K[i][0] <= e: return K[i][1:]
+            (u, *p), (v, *q) = K[i - 1:i + 1]; f = (e - u) / ((v - u) or 1)
+            if len(p) == 4 and sum(x * y for x, y in zip(p, q)) < 0: q = [-x for x in q]
+            return [x + (y - x) * f for x, y in zip(p, q)]
+        T = [a + (dur - a) * i / 12 for i in range(13)]; share = [(lambda f: f * f * (3 - 2 * f))(max(0, min(1, (e - a) / (z - a)))) for e in T]; then = [long - (dur - e) % long if e < dur else 0 for e in T]
+        if t[1]:
+            G = [(e, *unit(q)) for e, *q in keys(t[1], 4, 'h')]; new = []
+            for e, f, g in zip(T, share, then):
+                p, q = unit(at(R, e)), unit(at(G, g)); q = q if sum(x * y for x, y in zip(p, q)) >= 0 else [-x for x in q]; new.append((e, *unit([x + (y - x) * f for x, y in zip(p, q)])))
+            R = [k for k in R if k[0] < a - .001] + new
+        if t[2] and M:
+            G = keys(t[2], 3, 'f'); on = abs(M[-1][3] - M[0][3]) > 1      # the bone that carries it on keeps its own way ahead
+            M = [k for k in M if k[0] < a - .001] + [(e, *(x + (y - x) * (0 if on and c == 2 else f) for c, (x, y) in enumerate(zip(at(M, e), at(G, g))))) for e, f, g in zip(T, share, then)]
+        return R, M
+
     def pan(s, clip, name, key, places={}, plain=False):
         """one animation of the library for this horse; borrowed ones are fitted to its skeleton (as in Create a Horse)"""
         own = clip in (s.m.get('rig') or []); F = Model.sets.get(clip.split('_')[0])
@@ -570,7 +605,7 @@ class Model:
         wait = HOLD if climb and climb[0] == 'd' and dur < HOLD else 0
         fast = (GOAT.get(name.split('_', 1)[-1].lower()) or (0, 1))[1] if clip.startswith('yulegoat') else 1
         out = bytearray(struct.pack('<II', 19, 20) + word(name) + struct.pack('<I', 4) + word('Media\\Characters\\GameHorse\\Animations\\%s.ptf' % name) + stamp() + struct.pack('<If', 1, (wait or dur) * fast) + word(key) + struct.pack('<I', len(B))); ends = (0, dur)
-        s.nth = {id(b): i for i, b in enumerate(s.bones)}
+        s.nth = {id(b): i for i, b in enumerate(s.bones)}; run = own and getattr(s, 'lively', False) and s.caught(clip)
         for x, no in zip(B, s.numbers()):
             t = T.get(x.old); fix = None if own else L['fix'].get(x.old); R = [(e, *x.q) for e in ends]; g_ = getattr(s, 'grown', 1); M = [(e, *(v / g_ for v in x.t)) for e in ends]; Z = [(e, *x.s) for e in ends]; top = x.parent < 0 or hasattr(x, 'low'); flip = s.h['back'] and top
             if t and (own or fix):
@@ -581,6 +616,8 @@ class Model:
                     for e, p in keys(t[2], 3, 'f'):
                         if fix: c = fix[0]; v = mq(mq(c, (p[0] - fix[2][0], p[1] - fix[2][1], p[2] - fix[2][2], 0)), (-c[0], -c[1], -c[2], c[3])); r = s.rest[x.old]; p = [r[j] + v[j] * L['k'] for j in range(3)]
                         M.append((e, *p))
+                if own and run: R, M = s.onward(R, M, dur, *run, x.old)
+                if t[2] and not (fix and x.old == L['bone']):
                     if flip: M = [(e, -p[0], p[1], -p[2]) for e, *p in M]
                     if top and own: M = forward(M, clip, name, dur, s.size * getattr(s, 'grown', 1))      # after the turn: ahead is ahead for all of them
                 if t[3] and own: Z = [(e, *z) for e, z in keys(t[3], 3, 'f')]

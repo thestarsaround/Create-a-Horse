@@ -5,7 +5,7 @@
 #   2017       HorseManager.pxo, PlayerItemManager.pxo      as 2016, and horses with a magic form
 # New objects go to the end of a file (the parents are given by number, so nothing else has to change).
 import json, os, re, shutil, struct, zlib, time
-import fit, models, pictures, servers, spacekey, table, texts
+import fit, models, pictures, quests, servers, spacekey, table, texts
 from horses import numbers, B_KEY, ITEM, PONY, SALE, SCENE_OF, SHOWN, STATS, WHOLE, EVENT, PLAN, Game, base, seek
 from packs import MARK, loose
 from scene import Scene
@@ -315,7 +315,7 @@ class OldGame(Game):
             for j, (o, raw) in enumerate(G):
                 num[first + j] = at + j; q = raw[:4]; body = raw[o[5] - o[0]:]; up_ = names[o[1] - first] if o[1] >= first and o[1] != 0xFFFFFFFF else ''; name = o[4]
                 if not j:
-                    k = next(k for k in range(540, 720, 4) if U('<I', body, k)[0] == 57); body = bytearray(body); body[12:24] = struct.pack('<3f', p['pos'][0], p['pos'][1] - (DEEP if p.get('release') else 0), p['pos'][2]); body[24:36] = struct.pack('<3f', 1, 1, 1); body[36:52] = struct.pack('<4f', *p['turn']); body[k + 8:k + 12] = struct.pack('<I', p['sale']); body = bytes(body); name = tag
+                    k = next(k for k in range(540, 720, 4) if U('<I', body, k)[0] == 57); body = bytearray(body); body[12:24] = struct.pack('<3f', p['pos'][0], p['pos'][1] - (DEEP if p.get('release') or p.get('quest') else 0), p['pos'][2]); body[24:36] = struct.pack('<3f', 1, 1, 1); body[36:52] = struct.pack('<4f', *p['turn']); body[k + 8:k + 12] = struct.pack('<I', p['sale']); body = bytes(body); name = tag
                 if o[2] == ITEM and up_ in ('Body', 'Hair') and (12 if up_ == 'Body' else 11) in look: raw = look[12 if up_ == 'Body' else 11][1]; new[W].append(struct.pack('<I', num[o[1]]) + raw[4:]); continue
                 if o[2] == SCENE_OF:
                     a, e, x, k = strings(body, 0)[0]; body = body[:a] + put(model + '.pxo', k) + body[e:]
@@ -325,7 +325,7 @@ class OldGame(Game):
                 if i in s.things: new[W].append(struct.pack('<I', at + j) + s.things[i].d[4:])
             p['actor'] = 'GlobalSpaceObjects/' + tag
         ids = [nb + p['n'] for p in placed if p.get('magic') or p.get('native') and 112 in p['items'] and p['breed_id'] == nb + p['n']] if s.magic else []
-        raw = dict(s.raw); there = [p for p in placed if p.get('pos') and not p.get('gone')]; only = list(s.more) + [('PlacedHorse%d' % p['n'], 'GlobalSpaceObjects/PlacedHorse%d' % p['n'], [int(p['release'])], p['pos'][1]) for p in there if p.get('release')] + [('PlacedHorse%d_%d' % (p['n'], x), 'GlobalSpaceObjects/PlacedHorse%d' % p['n'], [x], -4000.0) for p in there if not p.get('release') for x in p.get('not') or []]
+        raw = dict(s.raw); there = [p for p in placed if p.get('pos') and not p.get('gone')]; only = list(s.more) + [('PlacedHorse%d' % p['n'], 'GlobalSpaceObjects/PlacedHorse%d' % p['n'], [int(p['release'])], p['pos'][1]) for p in there if p.get('release') and not p.get('quest')] + [('PlacedHorse%d_%d' % (p['n'], x), 'GlobalSpaceObjects/PlacedHorse%d' % p['n'], [x], -4000.0) for p in there if not p.get('release') and not p.get('quest') for x in p.get('not') or []] + [e for p in there if p.get('quest') for e in quests.events_old(p)]
         if only: f = s.calendar()[0]; raw[f], L = s.plan(raw.get(f) or P.read(f), only); new.setdefault(f, []).extend(L)
         for f, L in new.items():
             if L: files[P.files[f]] = raw[f][:4] + struct.pack('<I', U('<I', raw[f], 4)[0] + len(L)) + raw[f][8:] + b''.join(L)
@@ -337,7 +337,7 @@ class OldGame(Game):
             for f in list(P.files):
                 if f in P.deep and f.endswith('.text'): files[P.files[f]] = texts.put(P.read(f), say)      # what 2017 reads; it still has the older files of texts, unused
                 elif not P.deep and WORDS.fullmatch(f): files[P.files[f]] = put_words(P.read(f), say)
-        return files
+        quests.lock(s, files, there); return files
 
     def space(s, files):
         """Space while the rider sits on a standing horse: with the program told to ask for it (spacekey), the script for a horse that cannot jump runs, and does the trick

@@ -101,6 +101,7 @@ def animations(M, tag, wanted):
         if 'bounceidle' in have and k in HOP: k = HOP[k]
         while k not in have and k in ELSE and k not in seen: seen.add(k); k = ELSE[k]
         if k not in have and re.match(r'(norider_)?idle_\d', k): k = 'idle'
+        if k == 'break' and getattr(M, 'halts', False) and k in have and 'stop' in have and M.travels(have[k]) > .6: k = 'stop'      # newer breeds trot on for two seconds; older games stop at once, and their own horses with them
         c = have.get(k, calm); out[w] = '%s_%s' % (tag, re.sub('(?i)mount_right$', lambda x: x[0].replace('_', ''), a)), c      # the oldest donor calls it Dismount_Right: the games ask for DismountRight, and its riders got off without the horse's own animation
     return out
 

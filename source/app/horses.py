@@ -233,7 +233,7 @@ class Game:
                 x = r.get(h)
                 if x and H.kind == 5: r.drop(x)
                 elif x: x.d, x.v = None, 0; x.t = 0x0A02 if h == TAG else 0x0A04
-            if p.get('release'):
+            if p.get('release') and not p.get('quest'):
                 if r.get(TAG_NAME): r.drop(r.get(TAG_NAME))
                 field(r, TAG_NAME, tag); events.append((tag, tag, [int(p['release'])], (p.get('pos') or [0, 0, 0])[1]))
             elif p.get('not') and H.kind == 5: field(r, TAG_NAME, tag); events.append((tag, tag, [x for x in every if x not in p['not']], 0))      # in all releases but these
@@ -247,7 +247,7 @@ class Game:
             for f, d in p['model_files'].items(): files[f] = d
             if p.get('gone') or not p.get('pos'): continue
             G = [o.copy() for o in shown]; G[0].put(NAME, tag); G[0].put(SALE_ID, sale, after=NAME)
-            G[0].put(POS, struct.pack('<3f', p['pos'][0], p['pos'][1] - (DEEP if p.get('release') and H.kind != 5 else 0), p['pos'][2])); G[0].put(TURN, struct.pack('<4f', *p['turn'])); G[0].put(SIZE, struct.pack('<3f', 1, 1, 1))
+            G[0].put(POS, struct.pack('<3f', p['pos'][0], p['pos'][1] - (DEEP if (p.get('release') or p.get('quest')) and H.kind != 5 else 0), p['pos'][2])); G[0].put(TURN, struct.pack('<4f', *p['turn'])); G[0].put(SIZE, struct.pack('<3f', 1, 1, 1))
             for slot, box in (12, 'Body'), (11, 'Hair'):
                 i = next((i for i, o in enumerate(G) if o.cls == ITEM and G[o.parent].name == box), None)
                 if i is None or slot not in look: continue
@@ -289,7 +289,7 @@ class Game:
         if words:
             for f in list(P.files):
                 if re.fullmatch(r'translation..\.text', f): files[full(f)] = texts.put(P.read(f), words)
-        return files
+        import quests; quests.lock(s, files, placed); return files      # (it needs this file itself)
 
     def refuses(s, p, part):                   # what the hairdresser says no to: 'all', only the 'magic' form, or nothing. The game's own horses are the game's own matter, unless they have a single mane
         if p.get('native') and not part: return 'all' if p['native'].get('single') else ''
@@ -398,6 +398,7 @@ class Game:
             if n not in known or n in own: n = next((f for f in free if f in known and f not in own), None)
             if n: M.shape(n, [i for i, p in enumerate(L) if p['k'] == 'hair' and p['y'] == y], (layout.get('hairs') or {}).get(y)); own.add(n); part.setdefault('styles', {})[y] = n
         M.parts += [p for p in kit if p.name not in own]; M.helpers(fit.named(S, M)); M.reins(); y = getattr(s, 'year', 2018); M.soon = 'touch' if y == 2016 else y < 2016; same or M.sit(P.has('fo_ghorse28_keypose.scene'), s.seats(lib), s.climbs and models.Model(lib, m).small() and (s.climbs if s.climbs == 'left' else True)); most, each = s.limits(); new = s.bends(); new or M.hang(bends(lib, 'reins')); new or M.grow(); M.fewer(most - 8 * (not new), each); new or g == re.sub(r'^gh(?:orse)?(\d+).*', r'gh\1', m['id']) and M.lies(P.read(mesh + '.psm')) or M.steer(bends(lib, m['id']), bends(lib, 'axes')); M.order(); M.drape(); name = tag + '_KeyPose'; an = tag
+        M.halts = not same and not P.has('gh57_break.pan'); M.lively = not same and not P.has('gh98_break.pan')      # do the game's own horses trot to a halt (from 2020 on), or catch themselves after a jump (from 2025 on)?
         clips = fit.scene(S, M, name, an, same, s.knows()); same or fit.heads(S, M, lib, g); files = {name + '.psm': M.psm(name), name + '.pme': M.pme(name), 'Scene\\FO_%s_Keypose.scene' % tag: S.save()}
         for a, c in clips.items(): files[a + '.pan'] = M.pan(c, a, name, {M.bones[i]: t for i, t in M.level(c).items()} if a.lower().endswith('_keypose') else {})
         for p in M.parts:                      # the game drops the whole horse when a part has no material of its own name

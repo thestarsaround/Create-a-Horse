@@ -27,6 +27,7 @@ def main(news):
     if os.path.exists(S):
         with open(S, encoding='utf8') as f: old = json.load(f)
     if not update.WHERE: raise SystemExit('No web address in app/update.py yet.')
+    if update.NEWS[-1][:2] != (n, update.NAME): raise SystemExit('app/news.py has no words for this version yet.')
     if n != old['version'] + 1: raise SystemExit('VERSION in app/update.py must be %d.' % (old['version'] + 1))
     if os.path.getmtime(EXE) < max(os.path.getmtime(os.path.join(d, f)) for d, _, F in os.walk(A) if '__pycache__' not in d for f in F): raise SystemExit('Build the app first (build.py).')
     out = os.path.join(R, 'version ' + update.NAME); os.makedirs(out); L = sorted(k for k, v in now.items() if old['files'].get(k) != v); gone = sorted(set(old['files']) - set(now)); packs = list(old['packs']); parts = [[]]; size = 0

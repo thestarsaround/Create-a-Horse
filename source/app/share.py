@@ -6,7 +6,7 @@ from PIL import Image
 import place, servers
 
 KIND = 'Create a Horse: horses for friends'
-KEEPS = ('n', 'uid', 'name', 'breed', 'breed_id', 'breed_name', 'new', 'price', 'release', 'not', 'set', 'forms', 'pos', 'turn', 'market', 'gone', 'ours', 'as', 'sale', 'wears')
+KEEPS = ('n', 'uid', 'name', 'breed', 'breed_id', 'breed_name', 'new', 'price', 'release', 'not', 'set', 'forms', 'pos', 'turn', 'market', 'quest', 'gone', 'ours', 'as', 'sale', 'wears')
 WRONG = 'This is not a file with horses from a friend, or it did not arrive in one piece.'
 
 
@@ -22,7 +22,7 @@ def note(g, new=None):                         # who we are for friends (a numbe
 
 
 def sign(g):                                   # changes with everything friends have to know about
-    return hashlib.md5(json.dumps([[h.get(k) for k in KEEPS if k not in ('uid', 'as')] + [pictures(g, h)] for h in g.all()], sort_keys=True).encode()).hexdigest()
+    return hashlib.md5(json.dumps([[h.get(k) for k in KEEPS if k not in ('uid', 'as') and (k != 'quest' or h.get(k))] + [pictures(g, h)] for h in g.all()], sort_keys=True).encode()).hexdigest()
 
 
 def pictures(g, h):                            # an edited coat keeps the name of its file
@@ -74,6 +74,7 @@ def read(g, path):
             n = h['n']; assert type(n) is int and 0 < n < 100000 and n not in seen and h['forms'] and isinstance(h['name'], str) and re.fullmatch(r'\w{1,64}', h['uid']); seen.add(n); int(h['price']); int(h['sale'])
             for k in [k for k in h if k not in KEEPS + ('native',)]: del h[k]
             assert all(re.fullmatch(r'[\w-]+(\.png|\.bin)', f) and have['%d/%s' % (n, f)] < 1 << 28 for f in names(h))
+            q = h.get('quest'); assert not q or re.fullmatch(r'\w{1,64}', q['id']) and isinstance(q['name'], str) and len(q['name']) < 300
             for f in h['forms']:
                 if f['model'] not in g.cat: raise RuntimeError
                 for p in f['pics']:

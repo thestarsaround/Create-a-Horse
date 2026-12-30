@@ -3,12 +3,12 @@
 # given, and what was made from them. The game files are always written from these, all horses at once.
 import array, base64, io, itertools, json, os, re, shutil, struct, threading, time, zlib
 from PIL import Image
-import horses, mix, models, market, native, old, pictures, running, servers, spacekey, texts, world
+import horses, mix, models, market, native, old, pictures, quests, running, servers, spacekey, texts, world
 from packs import MARK, Packs
 from scene import Scene
 
 FOLDER = 'PlaceAHorse'
-SHAPE = 'shape36.bin'          # the number goes up whenever horses are built another way: 'repair' makes the older ones anew
+SHAPE = 'shape37.bin'          # the number goes up whenever horses are built another way: 'repair' makes the older ones anew
 PARKED = (0.0, -3000.0, 0.0)                   # where a horse waits in games that can be changed while they run
 KINDS = {0x110: '2014', 0x118: '2015', 0x115: '2015', 0x11E: '2016', 0x148: '2017 (early)', 0x15A: '2017 (late)'}
 YEARS = {51: '2018', 59: '2019', 83: '2020', 98: '2021', 120: '2023', 157: '2025', 176: '2026'}      # number of breeds in the versions known so far
@@ -131,7 +131,7 @@ class Place:
         every = middle([b['usual'] for b in B if b['usual']])
         for m in s.cat.values():
             g = re.match(r'(gh(?:orse)?)(\d+)', m['id']); P = [b['usual'] for b in (L.get('ghorse' + g[2], []) if g else []) if b['usual']]; guess[m['id']] = middle(P) or every
-        return dict(path=s.client, year=s.year, old=s.old, magic=not s.old or G.magic, cold=bool(G.cold), pony=not s.old or G.year > 2015, market=s.old or not G.newest, release=s.can_release(), now=servers.release(s.client), live=s.live() is not None,
+        return dict(path=s.client, year=s.year, old=s.old, magic=not s.old or G.magic, cold=bool(G.cold), pony=not s.old or G.year > 2015, market=s.old or not G.newest, release=s.can_release(), quests=quests.works(G), now=servers.release(s.client), live=s.live() is not None,
                     breeds=B, guess=guess, effects=[k for k in pictures.SHADERS if s.effect(k)], factions=s.factions(T), gear=s.gear(T), server=servers.data_dir(s.client) is not None, placed=s.list(), kept=s.kept(), lost=s.missing(), sale=s.next_sale(), bare=models.bare(s.lib, s.cat))
 
     def next_sale(s):
@@ -186,7 +186,7 @@ class Place:
         else: L = [r for r in s.every() if r not in h['not']] if h.get('not') else None
         return world.spans(L, s.every())
 
-    def list(s): return [dict(n=h['n'], name=h['name'], model=h['forms'][0]['model'], breed=h.get('breed_name', ''), price=h['price'], pos=h.get('pos'), release=h.get('release'), away=h.get('not') or [], when=s.when(h), magic=len(h['forms']) > 1, waiting=s.waiting, sale=h.get('sale'), shared=bool(h.get('shared')), gen=str((s.cat.get(h['forms'][0]['model'].split('~')[0]) or {}).get('gen') or 3), place='Horse Market' if h.get('market') else s.near(h['pos']) if h.get('pos') and h['pos'][1] > -2000 else '', market=dict(h['market'], says=s.stall().says(h), shows=s.stall().shows(h)) if h.get('market') else None, new=(h.get('new') or {}).get('name'), own=(h.get('new') or {}).get('n', h['n']), more={k: v for k, v in (h.get('new') or {}).items() if k in ('desc', 'cold', 'pony')}) for h in s.all() if not h.get('gone')]
+    def list(s): return [dict(n=h['n'], name=h['name'], model=h['forms'][0]['model'], breed=h.get('breed_name', ''), price=h['price'], pos=h.get('pos'), release=h.get('release'), quest=h.get('quest'), away=h.get('not') or [], when=s.when(h), magic=len(h['forms']) > 1, waiting=s.waiting, sale=h.get('sale'), shared=bool(h.get('shared')), gen=str((s.cat.get(h['forms'][0]['model'].split('~')[0]) or {}).get('gen') or 3), place='Horse Market' if h.get('market') else s.near(h['pos']) if h.get('pos') and h['pos'][1] > -2000 else '', market=dict(h['market'], says=s.stall().says(h), shows=s.stall().shows(h)) if h.get('market') else None, new=(h.get('new') or {}).get('name'), own=(h.get('new') or {}).get('n', h['n']), more={k: v for k, v in (h.get('new') or {}).items() if k in ('desc', 'cold', 'pony')}) for h in s.all() if not h.get('gone')]
 
     def add(s, h, files):
         """a new horse. h: what was chosen; files: {name: bytes} the pictures (raw RGBA as "w h" in h) and the layouts"""
@@ -256,13 +256,13 @@ class Place:
                 made = os.path.join(d, 'made')      # what stays as it is need not be made again
                 if look and os.path.isdir(made): shutil.copytree(made, os.path.join(t, 'made'))
                 elif shape and os.path.exists(os.path.join(made, SHAPE)): os.makedirs(os.path.join(t, 'made')); shutil.copyfile(os.path.join(made, SHAPE), os.path.join(t, 'made', SHAPE))
-                w = h.get('new'); new = dict(old, **{k: h.get(k) for k in ('name', 'breed', 'new', 'price', 'release', 'set', 'forms')}); others = [x for x in s.all() if x['n'] != n and x.get('new')]
+                w = h.get('new'); new = dict(old, **{k: h.get(k) for k in ('name', 'breed', 'new', 'price', 'release', 'quest', 'set', 'forms')}); others = [x for x in s.all() if x['n'] != n and x.get('new')]
                 if w and w.get('like'): new['new'] = s.made_breed(w['like'])
                 elif w:
                     if w.get('n') is None and any(s.breed_no(x) == n for x in others): w['n'] = 100000 + n      # its number is the name of a breed other horses still have
                     for x in others:           # a breed made here has one name and one text, whichever horse it was changed at
                         if s.breed_no(x) == s.breed_no(new) and dict(x['new'], n=0) != dict(w, n=0): keep[x['n']] = x['new']; s.keep(dict(x, new=dict(w, n=s.breed_no(new))))
-                if new.get('market'): new['release'] = None
+                if new.get('market'): new['release'] = new['quest'] = None
                 elif new.get('release') != old.get('release'): new['not'] = []
                 b = next((x for x in s.game.breed_list() if x['id'] == new.get('breed')), None); new['breed_name'] = new['new']['name'] if new.get('new') else b['name'] if b else old.get('breed_name', ''); new['changed'] = True; new['wore'] = sorted({*(old.get('wore') or []), *(int(v) for k, v in ((old.get('native') or {}).get('items') or {}).items() if int(k) in (11, 12)), *(v for k, v in (old.get('wears') or {}).items() if k != 'manes' and v)})
                 os.replace(d, back); os.replace(t, d)
@@ -276,6 +276,13 @@ class Place:
                 shutil.rmtree(t, ignore_errors=True); raise
             shutil.rmtree(back, ignore_errors=True); return done
 
+    # ---- after a quest
+    def quests(s): s.say('Looking for the quests'); return quests.listed(s.game)
+
+    def waits(s, h):
+        """the quest this horse waits for, if this game has it"""
+        q = (h.get('quest') or {}).get('id'); return q if q and quests.works(s.game) and q in quests.seen(s.game) else None
+
     # ---- the horse market
     def stall(s):
         if not hasattr(s, '_stall'): s._stall = market.Market(s.game)
@@ -288,7 +295,7 @@ class Place:
     def sell(s, n, m):
         """a horse goes to the horse market. m: page, stand (of a horse of the game that makes room; none: a free one), when"""
         with s.lock:
-            M = s.stall(); h = s.load(n); w = m.get('when') or {'kind': 'every'}; h['market'] = dict(page=int(m.get('page') or 1), stand=m.get('stand') or None, when=w); h['not'] = []; h['release'] = None
+            M = s.stall(); h = s.load(n); w = m.get('when') or {'kind': 'every'}; h['market'] = dict(page=int(m.get('page') or 1), stand=m.get('stand') or None, when=w); h['not'] = []; h['release'] = h['quest'] = None
             if not M.kind: raise ValueError('This version of the game has no horse market.')
             if M.shows(h) == []: raise ValueError('The horse market is not there in any of these releases.')
             h['pos'], h['turn'] = [0, market.AWAY, 0], [0, 0, 0, 1]
@@ -381,6 +388,18 @@ class Place:
             if files:                          # an entry in the list serves every place where this horse stands
                 k = {by[i]['sale'] for i in new}; new += [x['id'] for x in s._world if x['sale'] in k and x['id'] not in set(new)]; w['files'].update({i: by[i]['sale'] for i in new if by[i]['sale']}); w.setdefault('exact', s.old and not w['gone'])
             w['gone'] = list(dict.fromkeys(w['gone'] + new)); s.set_state(w); return s.soon()
+
+    def wipe(s, ids, every=False):
+        """the game's own horses go completely: from the world, from its list of horses for sale, and from every player. every: also those in the list that stand nowhere; only the one everybody starts with stays -> how many players' horses went"""
+        with s.lock:
+            s.free(); s.shut(); s.around(); was = s.state(); by = {x['id']: x for x in s._world}; k = {by[i]['sale'] for i in ids if i in by}
+            if every: k |= {x.id for x in s.game.sales if x.id} | {int(x) for x in was['files'].values()}
+            k -= s.starters
+            if not k: raise ValueError('This is the horse everybody starts with. The game needs it, so it cannot be deleted.')
+            servers.purge(s.client, k, True); w = json.loads(json.dumps(was)); new = [x['id'] for x in s._world if x['sale'] in k]
+            w['files'].update({i: by[i]['sale'] for i in new}); w['files'].update({'|%d|' % x: x for x in k - {by[i]['sale'] for i in new}}); w.setdefault('exact', s.old and not w['gone']); w['gone'] = list(dict.fromkeys(w['gone'] + new)); s.set_state(w)
+            try: s.write(lose=k); return servers.purge(s.client, k)
+            except BaseException: s.set_state(was); s.write(); raise
 
     def bring_back(s):
         with s.lock: s.set_state({'gone': [], 'files': {}, 'not': {}}); return s.soon()
@@ -564,17 +583,17 @@ class Place:
         if any(x['n'] < h['n'] and len(x['forms']) > 1 and x['forms'][0]['model'] == F[1]['model'] and key(x['forms'][1]) == key(F[1]) for x in L): del F[1:]
 
     # ---- writing the game files
-    def write(s, keep_folder=False):
-        bought = s.owned(); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and not h.get('shared') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
+    def write(s, keep_folder=False, lose=()):      # lose: sale numbers that every player is about to lose
+        bought = s.owned(); bought = bought if bought is None else bought - set(lose); L = s.all(); w = s.state(); P = []; s.game.made = {}; away = [h for h in L if h.get('gone') and not h.get('shared') and bought is not None and h.get('sale') not in bought]; L = [h for h in L if h not in away]
         for h in L:
             n = h['n']
             if h.get('as') != SHAPE:
                 s.leftover(h, L)
                 if any(f['model'] in ('stag', 'cow4') for f in h['forms']): shutil.rmtree(os.path.join(s.dir, str(n), 'made'), ignore_errors=True)      # their coats were cut out by mistake until December 2026
             if h.get('as') != SHAPE: h['native'] = s.same(h)      # placed by an older version of the app
-            own = s.own(h); main = dict(s.onto(n, h, own), model=h['forms'][0]['model'], style=h['forms'][0].get('style'), native=own) if own else s.form(n, h['forms'][0]); p = dict(main, n=n, price=h['price'], breed=h.get('breed'), new=h.get('new'), set=h.get('set') or {}, release=h.get('release'), gone=h.get('gone'), **{'not': h.get('not') or []}, pos=h.get('pos'), turn=h.get('turn') or [0, 0, 0, 1])
+            own = s.own(h); main = dict(s.onto(n, h, own), model=h['forms'][0]['model'], style=h['forms'][0].get('style'), native=own) if own else s.form(n, h['forms'][0]); p = dict(main, n=n, price=h['price'], breed=h.get('breed'), new=h.get('new'), set=h.get('set') or {}, release=h.get('release'), quest=s.waits(h), gone=h.get('gone'), **{'not': h.get('not') or []}, pos=h.get('pos'), turn=h.get('turn') or [0, 0, 0, 1])
             if h.get('market') and not p['gone']:
-                p['market'] = h; p['release'] = None; p['not'] = []
+                p['market'] = h; p['release'] = p['quest'] = None; p['not'] = []
             if p['breed'] is None and p['new'] is None: raise ValueError('Choose a breed for %s.' % h['name'])
             if len(h['forms']) > 1 and not own: q = s.form(n, h['forms'][1]); p['magic'] = {k: q[k] for k in ('model', 'style', 'layout', 'body') if k in q} | ({'hair': q['hair']} if q.get('hair') else {})
             if not p['pos'] and s.live() and not p['gone']: p['pos'] = list(PARKED)
@@ -643,7 +662,7 @@ class Place:
                 pos, turn = w[0], w[1]
             if not h.get('pos') or h.pop('market', None): h['not'] = []      # placed anew: in every release again
             h['pos'] = [round(float(x), 3) for x in pos]; y = turn or [0, 0, 0, 1]; k = (y[1] ** 2 + y[3] ** 2) ** .5 or 1; h['turn'] = [0, y[1] / k, 0, y[3] / k]; s.keep(h); shown = False
-            if now and h.get('actor') and h.get('release') in (None, servers.release(s.client)):
+            if now and h.get('actor') and not h.get('quest') and h.get('release') in (None, servers.release(s.client)):
                 try: shown = running.move(s.live(), pid, h['actor'], h['pos'], h['turn'])
                 except Exception: shown = False
             try: s.write(); done = True
