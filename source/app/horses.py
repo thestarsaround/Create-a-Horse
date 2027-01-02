@@ -129,6 +129,14 @@ class Game:
     def bends(s):                              # whether this game keeps for every breed how its bones turn
         return any(b.get(B_BEND[6]) for b in s.breeds)
 
+    def marks(s):
+        """how this game's own horses of today are marked (Model.made): 0 where it knows none yet (2018), 1 from 2019 on, 3 from 2025 on.
+        Skeleton, mark and scene of a horse must all be of one kind: with today's scene and reins of the old kind these flew about the horse in 2020"""
+        if not hasattr(s, '_marks'):           # (a 2018 game somebody added newer horses to has their files, but not this field, and still moves the reins its own way)
+            old = next((f for f in ('fo_ghorse%d_keypose.scene' % n for n in (10, 22, 15)) if s.packs.has(f)), None); s._marks = 0
+            if old and Scene(s.packs.read(old)).objs[0].get(0x06D029F4): s._marks = max([models.mark(s.packs.read(f)) for f in ('gh%d_keypose.psm' % n for n in (44, 38, 49, 56, 63)) if s.packs.has(f)], default=0)
+        return s._marks
+
     def bend(s, r, lib, model):
         L = bends(lib, model) or [(0, 0, 0)] * 9
         for h, v in zip(B_BEND, L):
@@ -322,8 +330,8 @@ class Game:
                 for j, x in enumerate((group, key, val) if slot else (group, val)): r.insert(a + j, x)
 
     # ---- the horse itself: skeleton, shape, animations and scene, made from the library
-    def donor(s, m):
-        P = s.packs; own = re.match(r'gh(?:orse)?(\d+)', m['id']); L = (['gh' + own[1]] if own else []) + ([m['lend'][0].split('_')[0]] if m.get('lend') else []) + [r for r in [(m.get('rig') or [''])[0].split('_')[0]] if re.fullmatch(r'gh\d+', r)] + ['gh106', 'gh101', 'gh85', 'gh71'] * (m.get('gen') == '3') + list(next(v for k, v in KIN.items() if m['id'].startswith(k)))
+    def donor(s, m, today=True):               # today: has its skeleton the reins of today (Model.made)? If not it takes no scene of theirs
+        P = s.packs; own = re.match(r'gh(?:orse)?(\d+)', m['id']); L = (['gh' + own[1]] if own else []) + ([m['lend'][0].split('_')[0]] if m.get('lend') else []) + [r for r in [(m.get('rig') or [''])[0].split('_')[0]] if re.fullmatch(r'gh\d+', r)] + (['gh106', 'gh101', 'gh85', 'gh71'] + ['gh57'] * (s.marks() > 0)) * (m.get('gen') == '3') + list(next(v for k, v in KIN.items() if m['id'].startswith(k)))
         f = {'genbear': 'fo_bear_keypose.scene', 'stag': 'fo_stag_keypose.scene', 'moose': 'fo_moose_keypose.scene', 'yulegoat': 'fo_yulegoat_keypose.scene'}.get(m['id'])      # an animal this game has itself: everything as the game does it
         if f and P.has(f):
             S = Scene(P.read(f)); mesh = S.objs[0].val(fit.MESH, '')
@@ -332,6 +340,7 @@ class Game:
             f = 'fo_ghorse%s_keypose.scene' % g[2:]
             if P.has(f):
                 S = Scene(P.read(f)); mesh = S.objs[0].val(fit.MESH, '')
+                if not today and not s.bends() and s.marks() and models.mark(P.read(mesh + '.psm')): continue
                 if P.has(mesh + '.psm') and P.has(mesh + '.pme'): return g, S, mesh, bool(own) and g == 'gh' + own[1]
         raise ValueError('No horse was found in these game files')
 
@@ -387,7 +396,7 @@ class Game:
             H = [i for i, p in enumerate(X.m['parts']) if p['k'] == 'hair' and (p['y'] == st or X.m.get('all') or p.get('all'))]
             if not H: return None
             n = X.m['parts'][H[0]]['n']; n = n if n in known and n not in taken else next(f for f in free if f in known and f not in taken); X.shape(n, H, lay.get('hair')); return n
-        g, S, mesh, same = s.donor(m); kit = M.tack(known, second and second[0]['id'])
+        g, S, mesh, same = s.donor(m, bool(M.made())); kit = M.tack(known, second and second[0]['id'])
         part['hair'] = hair(M, layout, style, ()); own = {part['hair']}
         if second:                             # the magic form: its body and mane lie in the same skeleton, in the game's second place for a body
             m2, l2, st2 = second; X = mix.load(lib, m2); X.shape('HorseBody21', [i for i, p in enumerate(m2['parts']) if p['k'] == 'body'], (l2 or {}).get('body')); part['body2'] = 'HorseBody21'; part['hair2'] = hair(X, l2 or {}, st2, own | {p['n'] for p in L}); own.add(part['hair2'])
@@ -397,7 +406,7 @@ class Game:
             if y == style: continue
             if n not in known or n in own: n = next((f for f in free if f in known and f not in own), None)
             if n: M.shape(n, [i for i, p in enumerate(L) if p['k'] == 'hair' and p['y'] == y], (layout.get('hairs') or {}).get(y)); own.add(n); part.setdefault('styles', {})[y] = n
-        M.parts += [p for p in kit if p.name not in own]; M.helpers(fit.named(S, M)); M.reins(); y = getattr(s, 'year', 2018); M.soon = 'touch' if y == 2016 else y < 2016; same or M.sit(P.has('fo_ghorse28_keypose.scene'), s.seats(lib), s.climbs and models.Model(lib, m).small() and (s.climbs if s.climbs == 'left' else True)); most, each = s.limits(); new = s.bends(); new or M.hang(bends(lib, 'reins')); new or M.grow(); M.fewer(most - 8 * (not new), each); new or g == re.sub(r'^gh(?:orse)?(\d+).*', r'gh\1', m['id']) and M.lies(P.read(mesh + '.psm')) or M.steer(bends(lib, m['id']), bends(lib, 'axes')); M.order(); M.drape(); name = tag + '_KeyPose'; an = tag
+        M.parts += [p for p in kit if p.name not in own]; M.helpers(fit.named(S, M)); M.reins(); y = getattr(s, 'year', 2018); M.soon = 'touch' if y == 2016 else y < 2016; same or M.sit(P.has('fo_ghorse28_keypose.scene'), s.seats(lib), s.climbs and models.Model(lib, m).small() and (s.climbs if s.climbs == 'left' else True)); most, each = s.limits(); new = s.bends(); day = s.marks(); M.most = day or 3; now = not new and day and models.mark(P.read(mesh + '.psm')) and M.made(); new or now or M.hang(bends(lib, 'reins')); new or M.grow(); M.fewer(most - 8 * (not new), each); M.V = [] if now else M.V; new or g == re.sub(r'^gh(?:orse)?(\d+).*', r'gh\1', m['id']) and M.lies(P.read(mesh + '.psm')) or now and M.lies(P.read('gh44_keypose.psm'), False) or M.steer(bends(lib, m['id']), models.today(lib) if now else bends(lib, 'axes')); M.order(); M.drape(); name = tag + '_KeyPose'; an = tag
         M.halts = not same and not P.has('gh57_break.pan'); M.lively = not same and not P.has('gh98_break.pan')      # do the game's own horses trot to a halt (from 2020 on), or catch themselves after a jump (from 2025 on)?
         clips = fit.scene(S, M, name, an, same, s.knows()); same or fit.heads(S, M, lib, g); files = {name + '.psm': M.psm(name), name + '.pme': M.pme(name), 'Scene\\FO_%s_Keypose.scene' % tag: S.save()}
         for a, c in clips.items(): files[a + '.pan'] = M.pan(c, a, name, {M.bones[i]: t for i, t in M.level(c).items()} if a.lower().endswith('_keypose') else {})

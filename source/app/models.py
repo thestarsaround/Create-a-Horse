@@ -422,12 +422,12 @@ class Model:
 
     TURNS = 'Spine2', 'Spine3', 'Neck', 'Neck1'; ABOVE = {'Spine2': 'Spine1', 'Spine3': 'Spine2', 'Neck': 'Spine3', 'Neck1': 'Neck'}
 
-    def lies(s, psm):
+    def lies(s, psm, first=True):
         """does the back of the game's own horse of this kind lie as here? In 2018 and 2019 the third generation still had the bones of the first horses, ours is today's"""
-        A, B = ({b.name: quat(b.g) for b in L} for L in (_bones(psm)[0], s.bones)); return all(abs(sum(x * y for x, y in zip(A[n], B[n]))) > .9 for n in ('Spine1', *s.TURNS) if n in A and n in B)
+        A, B = ({b.name: quat(b.g) for b in L} for L in (_bones(psm)[0], s.bones)); return all(abs(sum(x * y for x, y in zip(A[n], B[n]))) > .9 for n in ('Spine1', *s.TURNS)[not first:] if n in A and n in B)
 
     def steer(s, bend, axes):
-        """Until about 2020 the program itself turns these four bones when a horse goes round a corner, always the way that suits the skeletons of the first horses. On all others the
+        """Until about 2021 the program itself turns these four bones when a horse goes round a corner, always the way that suits the skeletons of the first horses. On all others the
         head looks out of the turn. bend: the model's line in bends.json; with none it stays straight: the program gets empty bones under those names.
         Otherwise each gets two bones that lie as in the first horses (axes), one as the bone above it and one for the program to turn (it turns them the way the bone above lies),
         and hangs on them with all its own movements"""
@@ -438,7 +438,7 @@ class Model:
             b = s.bones[o]; x, y, z = b.t; t = 0, 0, z                                     # pasture list by it: upside down. They get a first bone that only goes ahead, as the games' own horses have, and the hip hangs on it
             F = bone(b.name, b.old, -1, t, (0, 0, 0, 1), mat((0, 0, 0, 1), t)); F.hold = F.q; F.lead = True; b.name = 'Bip001_Pelvis'; b.parent = len(s.bones) - 1; b.t = x, y, 0; b.low = True
             s.seat = s.seat and {n: ['Bip001_Pelvis' if v[0] == F.name else v[0], *v[1:]] for n, v in s.seat.items()}
-        if bend and now[at['Neck1' if 'Neck1' in at else 'Neck']][1] > .5: return
+        if bend and now[at['Neck1' if 'Neck1' in at else 'Neck']][1] > .5 and mat(axes['Neck'], (0, 0, 0))[1] > .5: return
         for n in s.TURNS:
             i = at.get(n)
             if i is None or s.bones[i].parent < 0: continue
@@ -535,7 +535,7 @@ class Model:
         """how the game was given this skeleton: 0 the old way (generation 0-2), 1 or 3 today's. With today's it turns the links of the reins a quarter, else those of a horse somebody owns hang straight to the ground"""
         b = next((b for b in s.bones if b.name == 'PonyTail12'), None)
         if not b or hasattr(b, 'hold') or max(range(3), key=lambda k: abs(b.t[k])) != 1: return 0
-        return 1 if re.match('(donkey|gh(28|29|30|32|40|41|44|46|47|51|52|53|57|62|67|73|78|79|79_magicwinterice|88))$', s.m['id']) else 3
+        return 1 if getattr(s, 'most', 3) == 1 or re.match('(donkey|gh(28|29|30|32|40|41|44|46|47|51|52|53|57|62|67|73|78|79|79_magicwinterice|88))$', s.m['id']) else 3
 
     def psm(s, name):
         o = bytearray(struct.pack('<II', 19, 16) + word(name, False) + struct.pack('<I', 4) + word('Media\\Characters\\GameHorse\\%s.PTF' % name, False) + stamp() + struct.pack('<I', s.made()) + word(name, False) + struct.pack('<I', len(s.bones)))
@@ -838,6 +838,19 @@ def read_parts(psm, pme, want):
             else: continue
             break
     return B, out
+
+
+def mark(psm):
+    """how the game was given the skeleton of this model (Model.made)"""
+    i = psm.find(b'\x12\0\0\0', 60) - 4; j = next((j for j in range(i - 4, 60, -1) if U('<I', psm, j)[0] == i - j - 4), None); return U('<I', psm, j - 4)[0] if j else 0
+
+
+def today(lib):
+    """how the back and neck lie in the first horse of today's kind (2019), for the games of 2019 to 2021, whose program turns them by itself"""
+    if not hasattr(today, 'axes'):
+        with open(os.path.join(lib, 'catalogue.json'), encoding='utf8') as f: M = Model(lib, next(m for m in json.load(f)['models'] if m['id'] == 'gh44'))
+        today.axes = {b.name: quat(g) for b, g in zip(M.bones, M.pose(M.idle())) if b.name in ('Spine1', *M.TURNS)}
+    return today.axes
 
 
 def _bones(d):

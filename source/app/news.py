@@ -56,4 +56,8 @@ NEWS = [                                       # (VERSION, NAME, [what is new])
         'Horses you already placed get both when you open Add to game and choose that game, while the game is closed.',
         "After an update, this window now shows what every update added since you last opened the app, so you don't miss anything.",
     ]),
+    (19, '1.16', [
+        'Reins: in the games of 2020 and 2021, the reins of horses from the app could fly off in big loops. They now get the same kind of reins as the horses of the game itself.',
+        'Horses you already placed are corrected when you open Add to game and choose that game, while the game is closed. Nobody has to buy a horse or a bridle again.',
+    ]),
 ]

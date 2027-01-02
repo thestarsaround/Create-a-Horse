@@ -259,7 +259,7 @@ class OldGame(Game):
         b = next((b for b in s.breeds if b['id'] == k), None); i = b['T'][2][1] + 4 if b and 'T' in b else 0
         return bool(i and U('<I', b['d'], i)[0] == 4 and U('<H', b['d'], i + 4)[0] > 1)
 
-    def donor(s, m):
+    def donor(s, m, today=True):
         S = Scene(open(os.path.join(s.lib, 'old', 'gh3.scene'), 'rb').read()); return 'gh3', S, S.objs[0].val(fit.MESH, ''), False
 
     # ---- building: as Game.build
