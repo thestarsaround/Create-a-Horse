@@ -3,8 +3,8 @@ Nothing about the person or the computer is sent: it only downloads files, as op
 import os, sys, json, hashlib, shutil, subprocess, zipfile, threading, time
 from news import NEWS
 
-NAME = '1.16'                                   # what people see; also the name of the release online (v1.1)
-VERSION = 19                                   # one more with every update (source/build/release.py checks it)
+NAME = '1.17'                                   # what people see; also the name of the release online (v1.1)
+VERSION = 20                                   # one more with every update (source/build/release.py checks it)
 WHERE = 'https://github.com/thestarsaround/Create-a-Horse/releases/latest/download/update.json'      # the web address of update.json; empty: no updates
 KEY = int('B509E98B3D1D770CDC7EA677883F5B61F42ABEF924F6568CF22C885094955AA7521E5199CD2CB06533A9E54C517BCE71EF061CAFE1118A9FCA625A9DE26F8C538547FBC50A022C2D63B549C7E2073CAB4258666E730764B13DFB24F3B6D7F7E81602285C3BEFB510091D57EF03B811C2631CF12F2DE29FA1B8245C5B6647F759179F37C79B776721090848E820D67CEBA20F753D179D71A20DFC0AA36F4598436714F6D01C8FEE8F0211BEC29574D1D0E357912E9A864FD8D12E7987025364008D33621A0E9CF191E10804F90BBDA824195FAC35BFD1E9D6F08D248D476998C11798ACD016B2C2D2AE51F552A57B2B24456C131019079511942919D05B985C433BF53020BFE5A66ED56A0E3A12029FD1C565D6CD48CA791BE5A487A7A9FB436B9099C1EE1D7365721760573524ECFB4C87548071B5F12E34C109D364FF970B29830840CFFED0A9FF3083CE40E073DFA54B8D99D863EA9E7A65CE3B380A589EF1B846CDB9B1CBCB98D4B882D6FDF6F5707E78735FA7CF374DDA0049A25CB1C193', 16)
 CURL = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'curl.exe')
@@ -149,10 +149,18 @@ def tidy(exe):
     """the program from before the update"""
     def run():
         for _ in range(40):
-            try: os.remove(exe + '.old'); return
+            try: os.remove(exe + '.old'); return icons(exe)
             except FileNotFoundError: return
             except OSError: time.sleep(.5)
     threading.Thread(target=run, daemon=True).start()
+
+
+def icons(exe):
+    """Windows remembers the pictures of programs: it is told to look at ours again after an update (the logo is new since 1.17)"""
+    try:
+        import ctypes; f = ctypes.windll.shell32.SHChangeNotify; f.argtypes = [ctypes.c_long, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_void_p]
+        f(0x2000, 5, exe, None); f(0x08000000, 0, None, None)
+    except (OSError, AttributeError): pass
 
 
 def spell(exe):

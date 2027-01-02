@@ -60,4 +60,7 @@ NEWS = [                                       # (VERSION, NAME, [what is new])
         'Reins: in the games of 2020 and 2021, the reins of horses from the app could fly off in big loops. They now get the same kind of reins as the horses of the game itself.',
         'Horses you already placed are corrected when you open Add to game and choose that game, while the game is closed. Nobody has to buy a horse or a bridle again.',
     ]),
+    (20, '1.17', [
+        'New logo: a pink horseshoe with a star in a blue circle. The names at the top of the app match it now.',
+    ]),
 ]
