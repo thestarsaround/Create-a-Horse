@@ -63,4 +63,7 @@ NEWS = [                                       # (VERSION, NAME, [what is new])
     (20, '1.17', [
         'New logo: a pink horseshoe with a star in a blue circle. The names at the top of the app match it now.',
     ]),
+    (21, '1.18', [
+        'The icon has a light pink ring now, so that you can see the whole circle on a dark taskbar.',
+    ]),
 ]

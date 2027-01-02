@@ -14,12 +14,15 @@ def svg():
     return (f'<circle cx="128" cy="128" r="128" fill="{BLUE}"/><polyline points="{P(SHOE[::3])}" fill="none" stroke="{PINK}" stroke-width="{W}" stroke-linecap="round" stroke-linejoin="round"/>'
             f'<polygon points="{P(TIPS)}" fill="{PINK}" stroke="{PINK}" stroke-width="{2 * r1:.1f}" stroke-linejoin="round"/>' + ''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{HOLE}" fill="{BLUE}"/>' for x, y in HOLES))
 
-def draw(n):
-    k = max(4, 2048 // n); N = n * k; f = N / 256; m = Image.new('RGB', (N, N), BLUE); d = ImageDraw.Draw(m)
-    dot = lambda x, y, r, c: d.ellipse([(x - r) * f, (y - r) * f, (x + r) * f, (y + r) * f], fill=c)
-    def line(L, w): d.line([(x * f, y * f) for x, y in L], fill=PINK, width=int(w * f)); [dot(x, y, w / 2, PINK) for x, y in L]
-    line(SHOE, W); d.polygon([(x * f, y * f) for x, y in TIPS], fill=PINK); line(TIPS + TIPS[:1], 2 * r1); [dot(x, y, HOLE, BLUE) for x, y in HOLES]
-    a = Image.new('L', (N, N)); ImageDraw.Draw(a).ellipse([0, 0, N - 1, N - 1], fill=255); m = m.resize((n, n), Image.BOX); m.putalpha(a.resize((n, n), Image.BOX)); return m      # (the edge keeps its blue: no dark rim)
+def draw(n):       # the icon: the logo inside a thin light pink ring, so that the circle also shows on a dark taskbar (in the app the ring is in style.css)
+    return logo(n, max(1.3, n * .05) / n)
+
+def logo(n, ring):
+    k = max(4, 2048 // n); N = n * k; e = N * ring; f = (N - 2 * e) / 256; m = Image.new('RGB', (N, N), PINK); d = ImageDraw.Draw(m); d.ellipse([e, e, N - 1 - e, N - 1 - e], fill=BLUE)
+    dot = lambda x, y, r, c: d.ellipse([(x - r) * f + e, (y - r) * f + e, (x + r) * f + e, (y + r) * f + e], fill=c)
+    def line(L, w): d.line([(x * f + e, y * f + e) for x, y in L], fill=PINK, width=int(w * f)); [dot(x, y, w / 2, PINK) for x, y in L]
+    line(SHOE, W); d.polygon([(x * f + e, y * f + e) for x, y in TIPS], fill=PINK); line(TIPS + TIPS[:1], 2 * r1); [dot(x, y, HOLE, BLUE) for x, y in HOLES]
+    a = Image.new('L', (N, N)); ImageDraw.Draw(a).ellipse([0, 0, N - 1, N - 1], fill=255); m = m.resize((n, n), Image.BOX); m.putalpha(a.resize((n, n), Image.BOX)); return m      # (the edge keeps its pink: no dark rim)
 
 if __name__ == '__main__':
     L = [draw(n) for n in (256, 128, 64, 48, 40, 32, 24, 20, 16)]; L[0].save(A + '/icon.ico', sizes=[m.size for m in L], append_images=L[1:]); L[0].save(A + '/ui/icon.png')
